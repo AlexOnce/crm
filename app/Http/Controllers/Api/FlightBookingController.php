@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ChatMessageSent;
 use App\Events\ConversationUpdated;
 use App\Http\Controllers\Controller;
+use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\Lead;
 use App\Services\BroadcastHelper;
@@ -72,8 +74,9 @@ class FlightBookingController extends Controller
                 'status' => 'emitido',
             ]);
 
-            // 3. Finalizar la atención del asesor y reactivar el bot en la conversación
+            // 3. Finalizar la atención del asesor, reactivar el bot y enviar confirmación al pasajero
             $updatedConversation = null;
+            $chatMessage = null;
             if ($lead->conversation) {
                 $lead->conversation->update([
                     'assigned_user_id' => $request->user()?->id ?? $lead->conversation->assigned_user_id,
@@ -83,7 +86,33 @@ class FlightBookingController extends Controller
                     'last_interaction_at' => now(),
                 ]);
                 $updatedConversation = $lead->conversation->fresh();
+
+                $pnr = $booking['pnr'] ?? 'EMITIDO';
+                $farewellSale = "🎟️ *¡BOLETO EMITIDO EXITOSAMENTE!*\n\n".
+                                "Estimado/a *{$validated['passenger_name']}*, tu compra de boleto aéreo en TAMep ha sido confirmada y emitida.\n\n".
+                                "• *Código de Reserva (PNR):* `{$pnr}`\n".
+                                "• *Vuelo:* {$validated['flight_number']}\n".
+                                "• *Ruta:* {$validated['origin']} ➔ {$validated['destination']}\n".
+                                "• *Fecha:* {$validated['flight_date']}\n".
+                                "• *Pasajeros:* {$paxCount}\n".
+                                "• *Total:* {$validated['total_price']} BOB\n\n".
+                                "✅ Tu atención con el asesor de ventas ha finalizado con éxito. ¡Gracias por elegir volar con TAMep! ✈️";
+
+                $chatMessage = ChatMessage::create([
+                    'conversation_id' => $lead->conversation->id,
+                    'sender' => 'bot',
+                    'message' => $farewellSale,
+                    'buttons' => [
+                        ['id' => 'menu_volver', 'title' => '🏠 Nueva Consulta / Menú'],
+                    ],
+                ]);
+
+                BroadcastHelper::safeBroadcast(new ChatMessageSent($chatMessage, $lead->conversation->id, $lead->conversation));
                 BroadcastHelper::safeBroadcast(new ConversationUpdated($updatedConversation, 'released'));
+
+                if ($lead->conversation->channel !== 'web') {
+                    $whatsapp->sendMessage($lead->conversation->phone, $farewellSale);
+                }
             }
 
             return response()->json([
@@ -91,7 +120,7 @@ class FlightBookingController extends Controller
                 'message' => 'Boleto registrado como emitido en sistema y atención finalizada con éxito.',
                 'lead' => $lead->fresh(),
                 'conversation' => $updatedConversation,
-                'chat_message' => null,
+                'chat_message' => $chatMessage,
                 'pnr' => $booking['pnr'],
             ]);
         });

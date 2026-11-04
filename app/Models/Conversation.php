@@ -47,7 +47,30 @@ class Conversation extends Model
     protected $appends = [
         'remaining_free_window_hours',
         'is_free_window_active',
+        'display_phone',
+        'display_contact_name',
     ];
+
+    /**
+     * Retorna el número telefónico legible para el CRM (para canales web toma el teléfono real de session_data).
+     */
+    public function getDisplayPhoneAttribute(): string
+    {
+        if ($this->channel === 'web') {
+            return $this->session_data['contact_phone'] ?? '';
+        }
+
+        return $this->phone ?? '';
+    }
+
+    /**
+     * Retorna el nombre de contacto legible.
+     */
+    public function getDisplayContactNameAttribute(): string
+    {
+        return $this->contact_name
+            ?? ($this->session_data['passenger_name'] ?? 'Visitante Web');
+    }
 
     /**
      * Determina si la ventana de 72 horas gratuitas de atención Meta está activa.

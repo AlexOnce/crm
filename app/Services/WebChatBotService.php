@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\ChatMessageSent;
 use App\Events\ConversationUpdated;
+use App\Models\BotMessage;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\Lead;
@@ -218,7 +219,6 @@ class WebChatBotService
             ['id' => 'btn_asesor', 'title' => '👤 Hablar con un Asesor de Ventas'],
             ['id' => 'ver_itinerario', 'title' => '📅 Ver Itinerario Oficial'],
             ['id' => 'menu_carga', 'title' => '📦 Información sobre Carga'],
-            ['id' => 'menu_oficinas', 'title' => '🏢 Nuestras Oficinas y Horarios'],
         ];
 
         $this->replyWithButtons($conv, $text, $buttons);
@@ -682,22 +682,76 @@ class WebChatBotService
     }
 
     /**
-     * Información oficial sobre carga y encomiendas.
+     * Información oficial sobre carga y encomiendas (Completa con todas las regionales).
      */
     protected function handleInfoCarga(Conversation $conv): void
     {
         $conv->update(['current_state' => 'MENU_PRINCIPAL']);
 
-        $text = "📦 *SERVICIOS DE CARGA AÉREA Y ENCOMIENDAS - TAMEP*\n\n".
-                "Transportamos tu carga a todos nuestros destinos nacionales de forma rápida y segura.\n\n".
-                "• *Servicios:* Carga general, paquetería, encomiendas y mercancías especiales.\n".
-                "• *Seguimiento:* Mediante el portal web oficial.\n".
-                "• *Línea directa Carga:* 73748234\n\n".
-                '¿Deseas cotizar un envío con un ejecutivo de atención?';
+        $text = BotMessage::getText(
+            'info_carga',
+            "✈️📦 *EMPRESA PÚBLICA DE TRANSPORTE AÉREO MILITAR – TAMEP* 🛬\n".
+            "📦 *SERVICIOS DE CARGA AÉREA*\n".
+            "Atendemos consultas relacionadas con:\n".
+            "• Cotización y tarifas de carga\n".
+            "• Envíos de carga a destinos nacionales\n".
+            "• Seguimiento y estado de la carga vía Web https://www.tamep.bo\n".
+            "• Requisitos y documentación para el envío de carga especial y mercancías sujetas a condiciones particulares como animales vivos y féretros o restos humanos\n\n".
+            "✈️📦 *TAMEP CARGO A TU SERVICIO* 📦✈️\n\n".
+            "*ENVIAMOS TUS ENCOMIENDAS Y CARGA A DIFERENTES DESTINOS DE BOLIVIA*\n\n".
+            "Para brindarte una mejor atención, ponemos a tu disposición nuestras *OFICINAS REGIONALES*, donde podrás realizar tus envíos, recibir información y consultar sobre nuestros servicios de *CARGA Y ENCOMIENDAS*:\n\n".
+            "📍 *REGIONAL AV. MONTES – LA PAZ*\n".
+            "📌 Av. Montes esq. José María Serrano N° 734\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "📞 *72005633*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/uNhcw3m1bhizLs2u7\n\n".
+            "📍 *REGIONAL EL ALTO*\n".
+            "📌 Av. Juan Pablo II, lado Polideportivo Héroes de Octubre – Transporte Aéreo Militar (TAM)\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *72593881*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/g62pQMn4DE9xvzca6\n\n".
+            "📍 *REGIONAL COBIJA*\n".
+            "📌 Av. 9 de febrero frente al regimiento policial, *TAMEP CARGO*\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *71494215*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
+            "📍 *REGIONAL COCHABAMBA*\n".
+            "📌 Aeropuerto Internacional Jorge Wilstermann\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *67406524*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/iRpueTMRb495XB926\n\n".
+            "📍 *REGIONAL SANTA CRUZ*\n".
+            "📌 Aeropuerto El Trompillo – ingreso al aeropuerto, al fondo, *TAMEP CARGO*\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *71343233*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
+            "📍 *REGIONAL TRINIDAD*\n".
+            "📌 Aeropuerto Teniente Jorge Henrich Arauz (TTD)\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *72059370*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/HBGy7sk2oE2egDaF6\n\n".
+            "📍 *REGIONAL RIBERALTA*\n".
+            "📌 Aeropuerto de Riberalta\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *72053313*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/XPiwwLSWxcLcKQjZ7\n\n".
+            "📍 *REGIONAL GUAYARAMERÍN*\n".
+            "📌 Aeropuerto de Guayaramerín\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 13:00\n".
+            "📞 *75898364*\n".
+            "📍 Ubicación: https://maps.app.goo.gl/4YQQsNRnmdrLTnTA8\n\n".
+            "📍 Acércate a cualquiera de nuestras oficinas regionales y recibe información sobre nuestros servicios de *envío de carga y encomiendas*."
+        );
 
         $buttons = [
             ['id' => 'btn_asesor', 'title' => '👤 Hablar con Asesor de Carga'],
-            ['id' => 'menu_rutas', 'title' => '✈️ Ver Vuelos de Pasajeros'],
             ['id' => 'menu_volver', 'title' => '🏠 Menú Principal'],
         ];
 
@@ -705,23 +759,70 @@ class WebChatBotService
     }
 
     /**
-     * Oficinas y horarios de TAMep.
+     * Oficinas y horarios regionales de TAMep (Información completa sin venta de pasajes).
      */
     protected function handleOficinas(Conversation $conv): void
     {
         $conv->update(['current_state' => 'MENU_PRINCIPAL']);
 
-        $text = "🏢 *OFICINAS OFICIALES DE TAMEP*\n\n".
-                "📍 *La Paz:* Av. Montes #738 esq. Boquerón\n".
-                "📍 *El Alto:* Aeropuerto Internacional de El Alto (Hall Principal)\n".
-                "📍 *Santa Cruz:* Aeropuerto El Trompillo & Aeropuerto Viru Viru\n".
-                "📍 *Cochabamba:* Aeropuerto Jorge Wilstermann\n".
-                "📍 *Cobija:* Aeropuerto Capitán Aníbal Arab\n\n".
-                '⏰ *Horario de Atención:* Lunes a Viernes 08:00 - 18:30 | Sábados 08:30 - 13:00';
+        $text = BotMessage::getText(
+            'info_oficinas',
+            "🇧🇴✈️ *TAMEP CONECTA BOLIVIA*\n\n".
+            "Para brindarte una atención más cercana, ponemos a tu disposición nuestras *OFICINAS REGIONALES*:\n\n".
+            "📍 *REGIONAL LA PAZ*\n".
+            "📌 Av. Montes esq. José María Serrano N.º 734\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/uNhcw3m1bhizLs2u7\n\n".
+            "📍 *REGIONAL EL ALTO*\n".
+            "📌 Av. Juan Pablo II, lado Polideportivo Héroes de Octubre – Transporte Aéreo Militar (TAM)\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/g62pQMn4DE9xvzca6\n\n".
+            "📍 *REGIONAL COBIJA*\n".
+            "📌 Av. 9 de Febrero, frente al Regimiento Policial\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
+            "📍 *REGIONAL COCHABAMBA*\n".
+            "📌 Aeropuerto Internacional Jorge Wilstermann\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/iRpueTMRb495XB926\n\n".
+            "📍 *REGIONAL SANTA CRUZ*\n".
+            "📌 Aeropuerto El Trompillo – ingreso al aeropuerto, al fondo\n".
+            "📌 Aeropuerto Internacional de Viru Viru\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/evjdQxK9kgyaxiKP9?g_st=aw\n".
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
+            "📍 *REGIONAL TRINIDAD*\n".
+            "📌 Aeropuerto Teniente Jorge Henrich Arauz (TTD)\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/HBGy7sk2oE2egDaF6\n\n".
+            "📍 *REGIONAL RIBERALTA*\n".
+            "📌 Aeropuerto de Riberalta\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/XPiwwLSWxcLcKQjZ7\n\n".
+            "📍 *REGIONAL GUAYARAMERÍN*\n".
+            "📌 Aeropuerto de Guayaramerín\n".
+            "🕐 Lunes a viernes: 08:00 – 16:00\n".
+            "🕐 Sábados: 08:00 – 12:00\n".
+            "📞 73748234 - 71593829\n".
+            "📍 Ubicación: https://maps.app.goo.gl/4YQQsNRnmdrLTnTA8"
+        );
 
         $buttons = [
-            ['id' => 'btn_asesor', 'title' => '👤 Contactar Asesor de Ventas'],
-            ['id' => 'menu_rutas', 'title' => '✈️ Consultar Rutas'],
+            ['id' => 'btn_asesor', 'title' => '👤 Hablar con un Asesor'],
             ['id' => 'menu_volver', 'title' => '🏠 Menú Principal'],
         ];
 

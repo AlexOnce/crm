@@ -41,6 +41,7 @@ class WebChatController extends Controller
     public function init(Request $request): JsonResponse
     {
         $conversation = $this->getConversationByToken($request);
+        $fromIdentification = $request->boolean('from_identification');
 
         if (! $conversation) {
             $token = Str::random(48);
@@ -69,7 +70,7 @@ class WebChatController extends Controller
                 ],
             ]);
 
-            // Enviar saludo inicial y menú automático del bot directamente con botones interactivos
+            // Enviar saludo inicial y menú automático del bot directamente con opciones interactivas
             $this->engine->replyMenuPrincipal($conversation);
         } else {
             // Si ya existe la conversación pero se envían datos actualizados de identificación
@@ -89,9 +90,24 @@ class WebChatController extends Controller
                     $session['contact_phone'] = $cleanPhone;
                 }
             }
+
+            $hasMessages = $conversation->messages()->exists();
+
+            // Si viene desde la identificación o si no tiene mensajes previos, activar bot en menú principal
+            if (! $hasMessages || ($fromIdentification && $conversation->status !== 'human_live')) {
+                $updates['status'] = 'bot_active';
+                $updates['current_state'] = 'MENU_PRINCIPAL';
+                $updates['assigned_user_id'] = null;
+            }
+
             if (! empty($updates) || ! empty($session)) {
                 $updates['session_data'] = $session;
                 $conversation->update($updates);
+            }
+
+            // Enviar primer mensaje con las opciones disponibles de inmediato
+            if (! $hasMessages || ($fromIdentification && $conversation->status !== 'human_live')) {
+                $this->engine->replyMenuPrincipal($conversation);
             }
         }
 

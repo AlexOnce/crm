@@ -442,13 +442,13 @@
             <div class="min-w-0 pr-2">
               <span class="text-xs uppercase font-bold text-slate-400 dark:text-slate-300 block tracking-wider">Contacto</span>
               <div class="flex items-center flex-wrap gap-2 text-xs sm:text-sm mt-0.5">
-                <span class="font-mono font-bold text-white">+{{ chatStore.activeConversation?.phone }}</span>
+                <span class="font-mono font-bold text-white">{{ customerPhone }}</span>
                 <span v-if="customerEmail" class="text-slate-500">•</span>
                 <span v-if="customerEmail" class="text-slate-300 truncate">{{ customerEmail }}</span>
               </div>
             </div>
             <button 
-              @click="copyToClipboard(chatStore.activeConversation?.phone, 'phone')"
+              @click="copyToClipboard(customerPhoneClean || customerPhone, 'phone')"
               class="p-2 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-slate-700/60 dark:hover:bg-slate-600/60 transition-colors cursor-pointer"
               title="Copiar teléfono"
             >
@@ -551,13 +551,13 @@
             <div class="min-w-0 pr-2">
               <span class="text-xs uppercase font-bold text-slate-400 dark:text-slate-300 block tracking-wider">Contacto Principal</span>
               <div class="flex items-center flex-wrap gap-2 font-mono text-sm mt-0.5">
-                <span class="font-bold text-white">+{{ chatStore.activeConversation?.phone }}</span>
+                <span class="font-bold text-white">{{ customerPhone }}</span>
                 <span v-if="customerEmail" class="text-slate-500">•</span>
                 <span v-if="customerEmail" class="text-slate-300 truncate">{{ customerEmail }}</span>
               </div>
             </div>
             <button 
-              @click="copyToClipboard(chatStore.activeConversation?.phone, 'phone')"
+              @click="copyToClipboard(customerPhoneClean || customerPhone, 'phone')"
               class="p-2 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-slate-700/60 dark:hover:bg-slate-600/60 transition-colors cursor-pointer shrink-0"
               title="Copiar teléfono"
             >
@@ -975,6 +975,24 @@ function showToast(msg, type = 'success') {
     toastMessage.value = '';
   }, 3500);
 }
+
+const customerPhoneClean = computed(() => {
+  const phone = currentLead.value?.phone
+    || chatStore.activeConversation?.display_phone
+    || chatStore.activeConversation?.session_data?.contact_phone
+    || chatStore.activeConversation?.phone
+    || '';
+  if (typeof phone === 'string' && phone.startsWith('web_')) {
+    return chatStore.activeConversation?.session_data?.contact_phone || '';
+  }
+  return phone;
+});
+
+const customerPhone = computed(() => {
+  const p = customerPhoneClean.value;
+  if (!p) return 'Sin teléfono registrado';
+  return p.startsWith('+') ? p : `+${p}`;
+});
 
 const customerEmail = computed(() => {
   return currentLead.value?.bot_payload?.passenger_flow?.email 
