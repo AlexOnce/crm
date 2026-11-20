@@ -238,9 +238,10 @@ class WebChatBotService
             ['id' => 'orig_VVI', 'title' => '📍 Santa Cruz (Viru Viru)'],
             ['id' => 'orig_LPB', 'title' => '📍 La Paz (El Alto)'],
             ['id' => 'orig_CBB', 'title' => '📍 Cochabamba'],
+            ['id' => 'orig_TDD', 'title' => '📍 Trinidad'],
+            ['id' => 'orig_GYA', 'title' => '📍 Guayaramerín'],
             ['id' => 'orig_CIJ', 'title' => '📍 Cobija'],
             ['id' => 'orig_RBQ', 'title' => '📍 Rurrenabaque'],
-            ['id' => 'orig_GYA', 'title' => '📍 Guayaramerín'],
             ['id' => 'orig_RIB', 'title' => '📍 Riberalta'],
             ['id' => 'menu_volver', 'title' => '🏠 Menú Principal'],
         ];
@@ -560,34 +561,52 @@ class WebChatBotService
             'VVI' => [
                 ['code' => 'LPB', 'city' => 'La Paz'],
                 ['code' => 'CBB', 'city' => 'Cochabamba'],
+                ['code' => 'TDD', 'city' => 'Trinidad'],
+                ['code' => 'GYA', 'city' => 'Guayaramerín'],
                 ['code' => 'CIJ', 'city' => 'Cobija'],
                 ['code' => 'RIB', 'city' => 'Riberalta'],
-                ['code' => 'GYA', 'city' => 'Guayaramerín'],
             ],
             'LPB' => [
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
                 ['code' => 'CBB', 'city' => 'Cochabamba'],
+                ['code' => 'TDD', 'city' => 'Trinidad'],
+                ['code' => 'GYA', 'city' => 'Guayaramerín'],
                 ['code' => 'RBQ', 'city' => 'Rurrenabaque'],
                 ['code' => 'CIJ', 'city' => 'Cobija'],
             ],
             'CBB' => [
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
                 ['code' => 'LPB', 'city' => 'La Paz'],
+                ['code' => 'TDD', 'city' => 'Trinidad'],
+                ['code' => 'GYA', 'city' => 'Guayaramerín'],
             ],
             'CIJ' => [
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
                 ['code' => 'LPB', 'city' => 'La Paz'],
+                ['code' => 'RIB', 'city' => 'Riberalta'],
             ],
             'RBQ' => [
                 ['code' => 'LPB', 'city' => 'La Paz'],
+                ['code' => 'TDD', 'city' => 'Trinidad'],
             ],
             'GYA' => [
-                ['code' => 'RIB', 'city' => 'Riberalta'],
+                ['code' => 'TDD', 'city' => 'Trinidad'],
+                ['code' => 'CBB', 'city' => 'Cochabamba'],
+                ['code' => 'LPB', 'city' => 'La Paz'],
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
+                ['code' => 'RIB', 'city' => 'Riberalta'],
             ],
             'RIB' => [
                 ['code' => 'GYA', 'city' => 'Guayaramerín'],
+                ['code' => 'TDD', 'city' => 'Trinidad'],
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
+            ],
+            'TDD' => [
+                ['code' => 'GYA', 'city' => 'Guayaramerín'],
+                ['code' => 'CBB', 'city' => 'Cochabamba'],
+                ['code' => 'LPB', 'city' => 'La Paz'],
+                ['code' => 'VVI', 'city' => 'Santa Cruz'],
+                ['code' => 'RIB', 'city' => 'Riberalta'],
             ],
         ];
 

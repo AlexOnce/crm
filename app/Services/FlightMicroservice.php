@@ -95,6 +95,9 @@ class FlightMicroservice
                 ['iataCode' => 'VVI', 'name' => 'AEROPUERTO INTERNACIONAL VIRU VIRU', 'city' => 'SANTA CRUZ'],
                 ['iataCode' => 'TJA', 'name' => 'AEROPUERTO CAP ORIEL LEA PLAZA', 'city' => 'TARIJA'],
                 ['iataCode' => 'TDD', 'name' => 'AEROPUERTO TTE AV JORGE HENRICH ARAUZ', 'city' => 'TRINIDAD'],
+                ['iataCode' => 'GYA', 'name' => 'AEROPUERTO CAP EMILIO BELTRAN', 'city' => 'GUAYARAMERIN'],
+                ['iataCode' => 'RIB', 'name' => 'AEROPUERTO CAPITAN SELIN ZEITUN LOPEZ', 'city' => 'RIBERALTA'],
+                ['iataCode' => 'RBQ', 'name' => 'AEROPUERTO DE RURRENABAQUE', 'city' => 'RURRENABAQUE'],
                 ['iataCode' => 'SRE', 'name' => 'AEROPUERTO INTERNACIONAL DE ALCANTARI', 'city' => 'SUCRE'],
             ];
         });
@@ -127,9 +130,19 @@ class FlightMicroservice
             'alcantari' => 'SRE',
             'tarija' => 'TJA',
             'trinidad' => 'TDD',
+            'tdd' => 'TDD',
             'beni' => 'TDD',
             'cobija' => 'CIJ',
             'pando' => 'CIJ',
+            'guayaramerin' => 'GYA',
+            'guayaramerín' => 'GYA',
+            'guayara' => 'GYA',
+            'gya' => 'GYA',
+            'riberalta' => 'RIB',
+            'rib' => 'RIB',
+            'rurrenabaque' => 'RBQ',
+            'rurre' => 'RBQ',
+            'rbq' => 'RBQ',
         ];
 
         foreach ($aliases as $alias => $code) {
@@ -168,6 +181,9 @@ class FlightMicroservice
             'SRE' => 'Sucre',
             'CIJ' => 'Cobija',
             'TDD' => 'Trinidad',
+            'GYA' => 'Guayaramerín',
+            'RIB' => 'Riberalta',
+            'RBQ' => 'Rurrenabaque',
         ];
 
         if (isset($cities[$code])) {

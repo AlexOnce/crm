@@ -929,6 +929,9 @@ const airportsList = [
   { code: 'SRE', city: 'Sucre' },
   { code: 'CIJ', city: 'Cobija' },
   { code: 'TDD', city: 'Trinidad' },
+  { code: 'GYA', city: 'Guayaramerín' },
+  { code: 'RIB', city: 'Riberalta' },
+  { code: 'RBQ', city: 'Rurrenabaque' },
   { code: 'SRZ', city: 'Santa Cruz (El Trompillo)' },
 ];
 
