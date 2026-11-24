@@ -67,23 +67,24 @@ class SendGoipSmsNotification implements ShouldQueue
         $isInterleaved = ($recipient?->campaign?->filters['goip_line'] ?? 'both') === 'both';
 
         try {
-            // Envío con retardo dinámico aleatorio (Jitter) para cumplimiento con Entel
-            $result = $goipService->sendSms($this->phone, $this->message, $slotLine, true, $isInterleaved);
+            // 1. Enviar el SMS sin bloquear la actualización de BD con el sleep anti-ban
+            $result = $goipService->sendSms($this->phone, $this->message, $slotLine, false, $isInterleaved);
 
             if (! $result['success']) {
                 throw new \RuntimeException($result['error'] ?? 'Fallo desconocido en Gateway GoIP');
             }
 
             $dispatchId = $result['message_id'];
+            $usedLine = (int) ($result['line'] ?? $slotLine);
 
-            // Actualizar registro de destinatario en campaña masiva si aplica
+            // 2. Actualizar registro de destinatario inmediatamente en BD antes de la pausa anti-ban
             if ($this->broadcastRecipientId) {
                 $recipient = BroadcastRecipient::find($this->broadcastRecipientId);
                 if ($recipient) {
                     $recipient->update([
                         'status' => 'sent',
-                        'channel_used' => "sms_l{$slotLine}",
-                        'gateway_message_id' => "L{$slotLine}:{$dispatchId}",
+                        'channel_used' => "sms_l{$usedLine}",
+                        'gateway_message_id' => "L{$usedLine}:{$dispatchId}",
                         'sent_at' => now(),
                     ]);
                     $recipient->campaign?->increment('sent_count');
@@ -93,9 +94,15 @@ class SendGoipSmsNotification implements ShouldQueue
 
             Log::info("SendGoipSmsNotification: SMS enviado con éxito a {$this->phone}", [
                 'goip_id' => $dispatchId,
+                'line' => $usedLine,
                 'lead_id' => $this->leadId,
                 'broadcast_recipient_id' => $this->broadcastRecipientId,
             ]);
+
+            // 3. Aplicar pausa anti-baneo Entel después de haber confirmado y guardado el envío en BD
+            if (! app()->runningUnitTests()) {
+                $goipService->applyAntiBanJitterDelay($usedLine, $isInterleaved);
+            }
         } catch (\Throwable $e) {
             Log::error('SendGoipSmsNotification: Excepción al comunicarse con el hardware GoIP: '.$e->getMessage(), [
                 'phone' => $this->phone,

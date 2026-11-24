@@ -421,11 +421,12 @@ class MassBroadcastController extends Controller
 
             // Si se solicita despacho inmediato (procesar de una vez sin consola):
             if ($request->boolean('dispatch_immediate')) {
+                @set_time_limit(120);
                 Artisan::call('queue:work', [
                     '--stop-when-empty' => true,
-                    '--queue' => 'sms,default',
+                    '--queue' => 'default,sms',
                     '--tries' => 3,
-                    '--max-time' => 30,
+                    '--max-time' => 20,
                 ]);
             }
 
@@ -1072,12 +1073,13 @@ class MassBroadcastController extends Controller
                 ]);
             }
 
-            // Ejecuta el worker hasta vaciar la cola o procesar lotes
+            // Ejecuta el worker en lotes cortos (20s) compatibles con el timeout HTTP de cPanel
+            @set_time_limit(120);
             Artisan::call('queue:work', [
                 '--stop-when-empty' => true,
-                '--queue' => 'sms,default',
+                '--queue' => 'default,sms',
                 '--tries' => 3,
-                '--max-time' => 50,
+                '--max-time' => 20,
             ]);
 
             $remainingCount = DB::table('jobs')->whereIn('queue', ['sms', 'default'])->count();

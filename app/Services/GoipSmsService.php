@@ -162,30 +162,84 @@ class GoipSmsService
         $endpoint = "http://{$this->host}:{$this->port}/default/en_US/send.html";
 
         try {
-            Log::info("GoipSmsService: Enviando SMS a {$cleanPhone} (Línea {$slotLine})", [
-                'phone' => $cleanPhone,
-                'chars' => $segmentsData['chars_count'],
-                'segments' => $segmentsData['segments'],
-                'line' => $slotLine,
-            ]);
+            $candidateLines = [$slotLine];
+            $alternateLine = $slotLine === 1 ? 2 : 1;
+            $candidateLines[] = $alternateLine;
 
-            $response = Http::timeout($this->timeout)
-                ->get($endpoint, [
-                    'u' => $this->username,
-                    'p' => $this->password,
-                    'l' => $slotLine,
-                    'n' => $cleanPhone,
-                    'm' => $cleanMessage,
-                ]);
+            $statusCode = 500;
+            $body = '';
+            $elapsedMs = 0;
+            $actualLine = $slotLine;
+            $sentSuccess = false;
 
-            $elapsedMs = (int) round((microtime(true) - $startTime) * 1000);
-            $statusCode = $response->status();
-            $body = trim($response->body());
+            foreach ($candidateLines as $tryIndex => $currentLine) {
+                $actualLine = $currentLine;
+                $maxAttemptsPerLine = 2;
 
-            if (! $response->successful() || $this->hasGoipError($body)) {
+                for ($attempt = 1; $attempt <= $maxAttemptsPerLine; $attempt++) {
+                    Log::info("GoipSmsService: Enviando SMS a {$cleanPhone} (Línea {$currentLine}, Intento {$attempt})", [
+                        'phone' => $cleanPhone,
+                        'chars' => $segmentsData['chars_count'],
+                        'segments' => $segmentsData['segments'],
+                        'line' => $currentLine,
+                        'attempt' => $attempt,
+                    ]);
+
+                    $response = Http::timeout($this->timeout)
+                        ->withBasicAuth($this->username, $this->password)
+                        ->get($endpoint, [
+                            'u' => $this->username,
+                            'p' => $this->password,
+                            'l' => $currentLine,
+                            'n' => $cleanPhone,
+                            'm' => $cleanMessage,
+                        ]);
+
+                    $elapsedMs = (int) round((microtime(true) - $startTime) * 1000);
+                    $statusCode = $response->status();
+                    $body = trim($response->body());
+
+                    if ($response->successful() && ! $this->hasGoipError($body)) {
+                        $sentSuccess = true;
+                        break 2;
+                    }
+
+                    $lowerBody = strtolower($body);
+
+                    // Si el módem GSM está ocupado transmitiendo el SMS anterior ("ERROR,L1 busy"), esperar y reintentar
+                    if (str_contains($lowerBody, 'busy') && $attempt < $maxAttemptsPerLine) {
+                        Log::warning("GoipSmsService: Línea {$currentLine} ocupada ('{$body}'), esperando 3s antes de reintentar...");
+                        if (! app()->runningUnitTests()) {
+                            sleep(3);
+                        }
+
+                        continue;
+                    }
+
+                    // Si la línea está sin señal/desconectada ("GSM logout", "not logged in") o sigue "busy",
+                    // hacer failover automático a la línea alterna del GoIP
+                    if ($tryIndex === 0 && (
+                        str_contains($lowerBody, 'logout')
+                        || str_contains($lowerBody, 'not logged')
+                        || str_contains($lowerBody, 'not ready')
+                        || str_contains($lowerBody, 'busy')
+                        || str_contains($lowerBody, 'error: line')
+                    )) {
+                        Log::warning("GoipSmsService: Fallo en Línea {$currentLine} ('{$body}'), aplicando failover automático a Línea {$alternateLine}.");
+                        break;
+                    }
+
+                    break 2;
+                }
+            }
+
+            $slotLine = $actualLine;
+
+            if (! $sentSuccess) {
                 Log::error("GoipSmsService: Error GoIP al enviar a {$cleanPhone}", [
                     'status' => $statusCode,
                     'response' => $body,
+                    'line' => $slotLine,
                     'elapsed_ms' => $elapsedMs,
                 ]);
 
@@ -307,13 +361,16 @@ class GoipSmsService
         $slotLine = $line ?? $this->defaultLine;
         $start = microtime(true);
         $endpoint = "http://{$this->host}:{$this->port}/default/en_US/tools.html";
+        $endpoint = "http://{$this->host}:{$this->port}/default/en_US/status.xml";
 
         try {
             $response = Http::timeout(5)
+            $response = Http::timeout(10)
                 ->withBasicAuth($this->username, $this->password)
                 ->get($endpoint);
 
             $latency = (int) round((microtime(true) - $start) * 1000);
+            $xmlBody = $response->body();
             $stats = $this->getUsageStats($slotLine);
 
             $safeStatus = 'safe';
@@ -327,9 +384,31 @@ class GoipSmsService
             $linesStats = [];
             foreach ($activeLines as $l) {
                 $lStats = $this->getUsageStats((int) $l);
+                $lineNum = (int) $l;
+                $lStats = $this->getUsageStats($lineNum);
+
+                $gsmRegistered = preg_match("/<l{$lineNum}_gsm_status>\\s*Y\\s*<\\/l{$lineNum}_gsm_status>/i", $xmlBody) === 1;
+                $simInserted = preg_match("/<l{$lineNum}_gsm_sim>\\s*Y\\s*<\\/l{$lineNum}_gsm_sim>/i", $xmlBody) === 1;
+                $operMatch = [];
+                preg_match("/<l{$lineNum}_gsm_cur_oper>(.*?)<\\/l{$lineNum}_gsm_cur_oper>/i", $xmlBody, $operMatch);
+                $operator = trim(strip_tags($operMatch[1] ?? ''));
+                $sigMatch = [];
+                preg_match("/<l{$lineNum}_gsm_signal>(.*?)<\\/l{$lineNum}_gsm_signal>/i", $xmlBody, $sigMatch);
+                $signal = (int) trim(strip_tags($sigMatch[1] ?? '0'));
+                $stateMatch = [];
+                preg_match("/<l{$lineNum}_line_state>(.*?)<\\/l{$lineNum}_line_state>/i", $xmlBody, $stateMatch);
+                $lineState = trim(strip_tags($stateMatch[1] ?? 'IDLE'));
+
                 $linesStats[] = [
                     'line' => (int) $l,
                     'port_name' => 'Puerto '.(int) $l,
+                    'line' => $lineNum,
+                    'port_name' => 'Puerto '.$lineNum,
+                    'sim_inserted' => $simInserted,
+                    'gsm_registered' => $gsmRegistered,
+                    'operator' => $operator ?: 'Entel',
+                    'signal' => $signal,
+                    'line_state' => $lineState ?: 'IDLE',
                     'hourly_sent' => $lStats['hourly'],
                     'daily_sent' => $lStats['daily'],
                     'max_hourly' => self::MAX_RECOMMENDED_HOURLY_SMS,
@@ -486,15 +565,15 @@ class GoipSmsService
     }
 
     /**
-     * Sanitiza y normaliza números celulares de Bolivia (8 dígitos directos o prefijo 591).
+     * Sanitiza y normaliza números celulares de Bolivia (8 dígitos locales para SIM Entel en GoIP).
      */
     public function sanitizePhoneNumber(string $phone): string
     {
         $digits = preg_replace('/\D/', '', $phone);
 
-        // Si viene con prefijo internacional de Bolivia (591 + 8 dígitos)
+        // Si viene con prefijo internacional de Bolivia (591 + 8 dígitos móviles), extraer los 8 dígitos locales
         if (str_starts_with($digits, '591') && strlen($digits) === 11) {
-            return $digits;
+            return substr($digits, 3);
         }
 
         return $digits;
