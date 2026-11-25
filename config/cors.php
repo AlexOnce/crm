@@ -12,19 +12,24 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [
-        'http://localhost:4200',
-        'http://127.0.0.1:4200',
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'http://localhost:8080',
-        'http://localhost:3000',
-        'http://localhost',
+    'allowed_origins' => array_values(array_filter([
+        'https://www.tamep.bo',
         'https://tamep.bo',
-        'http://tamep.bo',
-    ],
+        'https://testing.tamep.bo',
+        'http://testing.tamep.bo',
+        ...(env('APP_ENV') === 'production' ? [] : [
+            'http://localhost:4200',
+            'http://127.0.0.1:4200',
+            'http://localhost:5173',
+            'http://127.0.0.1:5173',
+            'http://localhost:8080',
+            'http://localhost:3000',
+            'http://localhost',
+            'http://tamep.bo',
+        ]),
+    ])),
 
-    'allowed_origins_patterns' => [
+    'allowed_origins_patterns' => env('APP_ENV') === 'production' ? [] : [
         '#^https?://localhost:\d+$#',
         '#^https?://127\.0\.0\.1:\d+$#',
     ],

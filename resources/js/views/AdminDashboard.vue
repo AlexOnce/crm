@@ -4779,8 +4779,10 @@ function formatWhatsAppPreview(rawText) {
 const broadcastAirports = [
   { code: 'CBB', city: 'Cochabamba', name: 'Cochabamba (CBB)' },
   { code: 'CIJ', city: 'Cobija', name: 'Cobija (CIJ)' },
+  { code: 'GYA', city: 'Guayaramerín', name: 'Guayaramerín (GYA)' },
   { code: 'LPB', city: 'La Paz', name: 'La Paz (LPB)' },
   { code: 'VVI', city: 'Santa Cruz', name: 'Santa Cruz (VVI)' },
+  { code: 'TDD', city: 'Trinidad', name: 'Trinidad (TDD)' },
 ];
 
 const availableFlightsList = ref([]);

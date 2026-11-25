@@ -1423,8 +1423,8 @@ function hasMeaningfulText(msg) {
   if (!msg || !msg.message) return false;
   const trimmed = msg.message.trim();
   const placeholders = [
-    '📷 Imagen', 'Imagen', 'image', 'Image', '📷', 
-    '📎 Documento', 'Documento', 'document', 
+    '📷 Imagen', '📷 Imagen adjunta', 'Imagen', 'Imagen adjunta', 'image', 'Image', '📷', 
+    '📎 Documento', '📎 Documento adjunto', '📎 Archivo adjunto', 'Documento', 'document', 
     '🎤 Audio', 'Audio', 'audio'
   ];
   return !placeholders.includes(trimmed);

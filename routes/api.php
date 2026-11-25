@@ -45,6 +45,7 @@ Route::prefix('webchat')->group(function () {
     Route::post('/message', [WebChatController::class, 'sendMessage'])->middleware('throttle:30,1');
     Route::get('/messages', [WebChatController::class, 'getMessages'])->middleware('throttle:60,1');
     Route::post('/contact', [WebChatController::class, 'updateContact'])->middleware('throttle:15,1');
+    Route::post('/close', [WebChatController::class, 'closeSession'])->middleware('throttle:15,1');
 });
 
 /*

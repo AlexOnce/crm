@@ -23,17 +23,14 @@ class WebChatBotService
         'LPB' => 'La Paz',
         'CBB' => 'Cochabamba',
         'CIJ' => 'Cobija',
-        'RBQ' => 'Rurrenabaque',
         'GYA' => 'Guayaramerín',
-        'RIB' => 'Riberalta',
-        'TJA' => 'Tarija',
-        'SRE' => 'Sucre',
         'TDD' => 'Trinidad',
     ];
 
     public function __construct(
         protected FlightMicroservice $flightService
-    ) {}
+    ) {
+    }
 
     /**
      * Procesa los mensajes o botones enviados por el visitante desde la página web.
@@ -54,7 +51,7 @@ class WebChatBotService
             $buttonId = $trimmed;
         }
 
-        $savedMessage = ! empty($buttonTitle) ? $buttonTitle : ($trimmed ?: ($buttonId ?? ''));
+        $savedMessage = !empty($buttonTitle) ? $buttonTitle : ($trimmed ?: ($buttonId ?? ''));
 
         // 1. Guardar mensaje del usuario en la base de datos
         $chatMsg = ChatMessage::create([
@@ -89,7 +86,7 @@ class WebChatBotService
             try {
                 app(WebPushService::class)->notifyNewMessage($conversation, $chatMsg);
             } catch (\Throwable $e) {
-                Log::warning('[WebChatBotService] Error al enviar WebPush: '.$e->getMessage());
+                Log::warning('[WebChatBotService] Error al enviar WebPush: ' . $e->getMessage());
             }
 
             return;
@@ -210,9 +207,9 @@ class WebChatBotService
     {
         $conv->update(['current_state' => 'MENU_PRINCIPAL']);
 
-        $name = ! empty($conv->contact_name) ? " {$conv->contact_name}" : '';
-        $text = "¡Hola{$name}! 👋 Te damos una cordial bienvenida a *TAMep* ✈️\n\n".
-                'Estamos aquí para ayudarte a planificar tu viaje o gestionar tus envíos de manera rápida y segura. ¿En qué podemos colaborarte hoy?';
+        $name = !empty($conv->contact_name) ? " {$conv->contact_name}" : '';
+        $text = "¡Hola{$name}! 👋 Te damos una cordial bienvenida a *TAMep* ✈️\n\n" .
+            'Estamos aquí para ayudarte a planificar tu viaje o gestionar tus envíos de manera rápida y segura. ¿En qué podemos colaborarte hoy?';
 
         $buttons = [
             ['id' => 'menu_rutas', 'title' => '✈️ Consultar Rutas y Vuelos'],
@@ -231,8 +228,8 @@ class WebChatBotService
     {
         $conv->update(['current_state' => 'SELECCION_ORIGEN']);
 
-        $text = "🛫 *CONSULTA DE VUELOS*\n\n".
-                '¿Desde qué ciudad deseas partir? Selecciona tu ciudad de *ORIGEN*:';
+        $text = "🛫 *CONSULTA DE VUELOS*\n\n" .
+            '¿Desde qué ciudad deseas partir? Selecciona tu ciudad de *ORIGEN*:';
 
         $buttons = [
             ['id' => 'orig_VVI', 'title' => '📍 Santa Cruz (Viru Viru)'],
@@ -241,8 +238,6 @@ class WebChatBotService
             ['id' => 'orig_TDD', 'title' => '📍 Trinidad'],
             ['id' => 'orig_GYA', 'title' => '📍 Guayaramerín'],
             ['id' => 'orig_CIJ', 'title' => '📍 Cobija'],
-            ['id' => 'orig_RBQ', 'title' => '📍 Rurrenabaque'],
-            ['id' => 'orig_RIB', 'title' => '📍 Riberalta'],
             ['id' => 'menu_volver', 'title' => '🏠 Menú Principal'],
         ];
 
@@ -264,16 +259,16 @@ class WebChatBotService
             'session_data' => $session,
         ]);
 
-        $text = "🛬 *SELECCIONA TU DESTINO*\n\n".
-                "🛫 Origen: *{$originCity} ({$originCode})*\n\n".
-                '¿A qué ciudad deseas viajar?';
+        $text = "🛬 *SELECCIONA TU DESTINO*\n\n" .
+            "🛫 Origen: *{$originCity} ({$originCode})*\n\n" .
+            '¿A qué ciudad deseas viajar?';
 
         $destinations = $this->getAvailableDestinations($originCode);
         $buttons = [];
 
         foreach ($destinations as $d) {
             $buttons[] = [
-                'id' => 'dest_'.$d['code'],
+                'id' => 'dest_' . $d['code'],
                 'title' => "📍 {$d['city']} ({$d['code']})",
             ];
         }
@@ -302,9 +297,9 @@ class WebChatBotService
             'session_data' => $session,
         ]);
 
-        $text = "📅 *FECHA DE TU VIAJE*\n\n".
-                "Ruta: *{$originCity} ({$originCode}) ➔ {$destCity} ({$destCode})* ✈️\n\n".
-                'Selecciona una fecha sugerida para consultar vuelos en tiempo real, o escribe tu fecha (ej: *2026-11-02* o *lunes*):';
+        $text = "📅 *FECHA DE TU VIAJE*\n\n" .
+            "Ruta: *{$originCity} ({$originCode}) ➔ {$destCity} ({$destCode})* ✈️\n\n" .
+            'Selecciona una fecha sugerida para consultar vuelos en tiempo real, o escribe tu fecha (ej: *2026-11-02* o *lunes*):';
 
         $dateButtons = $this->getSuggestedDateButtons();
         $dateButtons[] = ['id' => 'menu_rutas', 'title' => '🔄 Cambiar Ruta'];
@@ -335,22 +330,22 @@ class WebChatBotService
                 date: $flightDate
             );
         } catch (\Throwable $e) {
-            Log::error('[WebChatBotService] Error consultando vuelos en Transclick API: '.$e->getMessage());
+            Log::error('[WebChatBotService] Error consultando vuelos en Transclick API: ' . $e->getMessage());
         }
 
         $formattedDate = $this->formatDateSpanish($flightDate);
 
-        if (! empty($flights)) {
+        if (!empty($flights)) {
             $session['available_flights'] = $flights;
             $conv->update([
                 'current_state' => 'VUELOS_MOSTRADOS',
                 'session_data' => $session,
             ]);
 
-            $text = "✈️ *VUELOS DISPONIBLES EN TIEMPO REAL*\n\n".
-                    "🛫 *{$originCity} ({$origin}) ➔ {$destCity} ({$destination})* 🛬\n".
-                    "📅 Fecha: *{$formattedDate}*\n\n".
-                    'Encontramos *'.count($flights)."* vuelo(s) programados:\n\n";
+            $text = "✈️ *VUELOS DISPONIBLES EN TIEMPO REAL*\n\n" .
+                "🛫 *{$originCity} ({$origin}) ➔ {$destCity} ({$destination})* 🛬\n" .
+                "📅 Fecha: *{$formattedDate}*\n\n" .
+                'Encontramos *' . count($flights) . "* vuelo(s) programados:\n\n";
 
             foreach ($flights as $f) {
                 $num = $f['flight_number'] ?? 'TM';
@@ -360,8 +355,8 @@ class WebChatBotService
                 $price = $f['price'] ?? 0;
                 $curr = $f['currency'] ?? 'BOB';
 
-                $text .= "• *Vuelo {$num}:* Salida {$dep} | Llegada {$arr}\n".
-                         "  💺 Asientos disp.: {$seats} | 💰 *{$price} {$curr}*\n\n";
+                $text .= "• *Vuelo {$num}:* Salida {$dep} | Llegada {$arr}\n" .
+                    " 💰 *{$price} {$curr}*\n\n";
             }
 
             $text .= 'Selecciona el vuelo que deseas reservar o cotiza directamente con un asesor:';
@@ -371,7 +366,7 @@ class WebChatBotService
                 $num = $f['flight_number'] ?? 'TM';
                 $price = $f['price'] ?? 0;
                 $buttons[] = [
-                    'id' => 'select_flight_'.$idx,
+                    'id' => 'select_flight_' . $idx,
                     'title' => "🎫 Elegir {$num} ({$price} BOB)",
                 ];
             }
@@ -389,11 +384,11 @@ class WebChatBotService
                 'session_data' => $session,
             ]);
 
-            $text = "✈️ *DISPONIBILIDAD DE VUELOS*\n\n".
-                    "🛫 *{$originCity} ({$origin}) ➔ {$destCity} ({$destination})*\n".
-                    "📅 Fecha consultada: *{$formattedDate}*\n\n".
-                    "No encontramos vuelos comerciales en esta fecha exacta.\n\n".
-                    'TAMep cuenta con frecuencias en días programados de la semana. ¿Deseas ver el itinerario oficial o consultar fechas cercanas con un asesor?';
+            $text = "✈️ *DISPONIBILIDAD DE VUELOS*\n\n" .
+                "🛫 *{$originCity} ({$origin}) ➔ {$destCity} ({$destination})*\n" .
+                "📅 Fecha consultada: *{$formattedDate}*\n\n" .
+                "No encontramos vuelos comerciales en esta fecha exacta.\n\n" .
+                'TAMep cuenta con frecuencias en días programados de la semana. ¿Deseas ver el itinerario oficial o consultar fechas cercanas con un asesor?';
 
             $buttons = [
                 ['id' => 'btn_asesor', 'title' => '👤 Consultar Fechas con Asesor'],
@@ -416,7 +411,7 @@ class WebChatBotService
         $flights = $session['available_flights'] ?? [];
         $selected = $flights[$index] ?? null;
 
-        if (! $selected && ! empty($flights)) {
+        if (!$selected && !empty($flights)) {
             $selected = $flights[0];
         }
 
@@ -463,7 +458,7 @@ class WebChatBotService
             $label = $i === 0 ? 'Hoy' : ($i === 1 ? 'Mañana' : $days[$d->dayOfWeek]);
             $title = "📅 {$label} ({$d->day} {$months[$d->month]})";
             $buttons[] = [
-                'id' => 'date_'.$ymd,
+                'id' => 'date_' . $ymd,
                 'title' => $title,
             ];
         }
@@ -471,7 +466,7 @@ class WebChatBotService
         // Una fecha sugerida a 5 días
         $nextWeek = now()->addDays(5);
         $buttons[] = [
-            'id' => 'date_'.$nextWeek->format('Y-m-d'),
+            'id' => 'date_' . $nextWeek->format('Y-m-d'),
             'title' => "📅 {$days[$nextWeek->dayOfWeek]} ({$nextWeek->day} {$months[$nextWeek->month]})",
         ];
 
@@ -564,14 +559,12 @@ class WebChatBotService
                 ['code' => 'TDD', 'city' => 'Trinidad'],
                 ['code' => 'GYA', 'city' => 'Guayaramerín'],
                 ['code' => 'CIJ', 'city' => 'Cobija'],
-                ['code' => 'RIB', 'city' => 'Riberalta'],
             ],
             'LPB' => [
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
                 ['code' => 'CBB', 'city' => 'Cochabamba'],
                 ['code' => 'TDD', 'city' => 'Trinidad'],
                 ['code' => 'GYA', 'city' => 'Guayaramerín'],
-                ['code' => 'RBQ', 'city' => 'Rurrenabaque'],
                 ['code' => 'CIJ', 'city' => 'Cobija'],
             ],
             'CBB' => [
@@ -579,26 +572,17 @@ class WebChatBotService
                 ['code' => 'LPB', 'city' => 'La Paz'],
                 ['code' => 'TDD', 'city' => 'Trinidad'],
                 ['code' => 'GYA', 'city' => 'Guayaramerín'],
+                ['code' => 'CIJ', 'city' => 'Cobija'],
             ],
             'CIJ' => [
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
                 ['code' => 'LPB', 'city' => 'La Paz'],
-                ['code' => 'RIB', 'city' => 'Riberalta'],
-            ],
-            'RBQ' => [
-                ['code' => 'LPB', 'city' => 'La Paz'],
-                ['code' => 'TDD', 'city' => 'Trinidad'],
+                ['code' => 'CBB', 'city' => 'Cochabamba'],
             ],
             'GYA' => [
                 ['code' => 'TDD', 'city' => 'Trinidad'],
                 ['code' => 'CBB', 'city' => 'Cochabamba'],
                 ['code' => 'LPB', 'city' => 'La Paz'],
-                ['code' => 'VVI', 'city' => 'Santa Cruz'],
-                ['code' => 'RIB', 'city' => 'Riberalta'],
-            ],
-            'RIB' => [
-                ['code' => 'GYA', 'city' => 'Guayaramerín'],
-                ['code' => 'TDD', 'city' => 'Trinidad'],
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
             ],
             'TDD' => [
@@ -606,7 +590,6 @@ class WebChatBotService
                 ['code' => 'CBB', 'city' => 'Cochabamba'],
                 ['code' => 'LPB', 'city' => 'La Paz'],
                 ['code' => 'VVI', 'city' => 'Santa Cruz'],
-                ['code' => 'RIB', 'city' => 'Riberalta'],
             ],
         ];
 
@@ -634,19 +617,10 @@ class WebChatBotService
             'cbb' => 'CBB',
             'cobija' => 'CIJ',
             'cij' => 'CIJ',
-            'rurrenabaque' => 'RBQ',
-            'rurre' => 'RBQ',
-            'rbq' => 'RBQ',
             'guayaramerin' => 'GYA',
             'guayaramerín' => 'GYA',
             'guayara' => 'GYA',
             'gya' => 'GYA',
-            'riberalta' => 'RIB',
-            'rib' => 'RIB',
-            'tarija' => 'TJA',
-            'tja' => 'TJA',
-            'sucre' => 'SRE',
-            'sre' => 'SRE',
             'trinidad' => 'TDD',
             'tdd' => 'TDD',
         ];
@@ -669,7 +643,7 @@ class WebChatBotService
 
         $itinerary = Setting::get('itinerary', []);
 
-        $imageUrl = ! empty($itinerary['image_url'])
+        $imageUrl = !empty($itinerary['image_url'])
             ? (string) $itinerary['image_url']
             : (string) config('services.airline.itinerario_image_url', '');
 
@@ -687,9 +661,9 @@ class WebChatBotService
             }
         }
 
-        $caption = "📅 *ITINERARIO OFICIAL DE VUELOS TAMEP*\n\n".
-                   "Consulta las frecuencias de vuelos programados para este mes.\n\n".
-                   'Puedes solicitar tu pasaje de inmediato comunicándote con un asesor de ventas:';
+        $caption = "📅 *ITINERARIO OFICIAL DE VUELOS TAMEP*\n\n" .
+            "Consulta las frecuencias de vuelos programados para este mes.\n\n" .
+            'Puedes solicitar tu pasaje de inmediato comunicándote con un asesor de ventas:';
 
         $buttons = [
             ['id' => 'btn_asesor', 'title' => '👤 Contactar Asesor de Ventas'],
@@ -697,7 +671,7 @@ class WebChatBotService
             ['id' => 'menu_volver', 'title' => '🏠 Menú Principal'],
         ];
 
-        $this->replyWithMedia($conv, $caption, $imageUrl, ! empty($imageUrl) ? 'image' : null, $buttons);
+        $this->replyWithMedia($conv, $caption, $imageUrl, !empty($imageUrl) ? 'image' : null, $buttons);
     }
 
     /**
@@ -709,68 +683,70 @@ class WebChatBotService
 
         $text = BotMessage::getText(
             'info_carga',
-            "✈️📦 *EMPRESA PÚBLICA DE TRANSPORTE AÉREO MILITAR – TAMEP* 🛬\n".
-            "📦 *SERVICIOS DE CARGA AÉREA*\n".
-            "Atendemos consultas relacionadas con:\n".
-            "• Cotización y tarifas de carga\n".
-            "• Envíos de carga a destinos nacionales\n".
-            "• Seguimiento y estado de la carga vía Web https://www.tamep.bo\n".
-            "• Requisitos y documentación para el envío de carga especial y mercancías sujetas a condiciones particulares como animales vivos y féretros o restos humanos\n\n".
-            "✈️📦 *TAMEP CARGO A TU SERVICIO* 📦✈️\n\n".
-            "*ENVIAMOS TUS ENCOMIENDAS Y CARGA A DIFERENTES DESTINOS DE BOLIVIA*\n\n".
-            "Para brindarte una mejor atención, ponemos a tu disposición nuestras *OFICINAS REGIONALES*, donde podrás realizar tus envíos, recibir información y consultar sobre nuestros servicios de *CARGA Y ENCOMIENDAS*:\n\n".
-            "📍 *REGIONAL AV. MONTES – LA PAZ*\n".
-            "📌 Av. Montes esq. José María Serrano N° 734\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "📞 *72005633*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/uNhcw3m1bhizLs2u7\n\n".
-            "📍 *REGIONAL EL ALTO*\n".
-            "📌 Av. Juan Pablo II, lado Polideportivo Héroes de Octubre – Transporte Aéreo Militar (TAM)\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *72593881*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/g62pQMn4DE9xvzca6\n\n".
-            "📍 *REGIONAL COBIJA*\n".
-            "📌 Av. 9 de febrero frente al regimiento policial, *TAMEP CARGO*\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *71494215*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
-            "📍 *REGIONAL COCHABAMBA*\n".
-            "📌 Aeropuerto Internacional Jorge Wilstermann\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *67406524*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/iRpueTMRb495XB926\n\n".
-            "📍 *REGIONAL SANTA CRUZ*\n".
-            "📌 Aeropuerto El Trompillo – ingreso al aeropuerto, al fondo, *TAMEP CARGO*\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *71343233*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
-            "📍 *REGIONAL TRINIDAD*\n".
-            "📌 Aeropuerto Teniente Jorge Henrich Arauz (TTD)\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *72059370*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/HBGy7sk2oE2egDaF6\n\n".
-            "📍 *REGIONAL RIBERALTA*\n".
-            "📌 Aeropuerto de Riberalta\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *72053313*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/XPiwwLSWxcLcKQjZ7\n\n".
-            "📍 *REGIONAL GUAYARAMERÍN*\n".
-            "📌 Aeropuerto de Guayaramerín\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 13:00\n".
-            "📞 *75898364*\n".
-            "📍 Ubicación: https://maps.app.goo.gl/4YQQsNRnmdrLTnTA8\n\n".
+            "✈️📦 *EMPRESA PÚBLICA DE TRANSPORTE AÉREO MILITAR – TAMEP* 🛬\n" .
+            "📦 *SERVICIOS DE CARGA AÉREA*\n" .
+            "Atendemos consultas relacionadas con:\n" .
+            "• Cotización y tarifas de carga\n" .
+            "• Envíos de carga a destinos nacionales\n" .
+            "• Requisitos, políticas y detalle de servicios en nuestra sección de Carga y Envío\n" .
+            "• Requisitos y documentación para el envío de carga especial y mercancías sujetas a condiciones particulares como animales vivos y féretros o restos humanos\n\n" .
+            "✈️📦 *TAMEP CARGO A TU SERVICIO* 📦✈️\n\n" .
+            "*ENVIAMOS TUS ENCOMIENDAS Y CARGA A DIFERENTES DESTINOS DE BOLIVIA*\n\n" .
+            "Para brindarte una mejor atención, ponemos a tu disposición nuestras *OFICINAS REGIONALES*, donde podrás realizar tus envíos, recibir información y consultar sobre nuestros servicios de *CARGA Y ENCOMIENDAS*:\n\n" .
+            "📍 *REGIONAL AV. MONTES – LA PAZ*\n" .
+            "📌 Av. Montes esq. José María Serrano N° 734\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "📞 *72005633*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/uNhcw3m1bhizLs2u7\n\n" .
+            "📍 *REGIONAL EL ALTO*\n" .
+            "📌 Av. Juan Pablo II, lado Polideportivo Héroes de Octubre – Transporte Aéreo Militar (TAM)\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 13:00\n" .
+            "📞 *72593881*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/g62pQMn4DE9xvzca6\n\n" .
+            "📍 *REGIONAL COBIJA*\n" .
+            "📌 Av. 9 de febrero frente al regimiento policial, *TAMEP CARGO*\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 13:00\n" .
+            "📞 *71494215*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n" .
+            "📍 *REGIONAL COCHABAMBA*\n" .
+            "📌 Aeropuerto Internacional Jorge Wilstermann\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 13:00\n" .
+            "📞 *67406524*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/iRpueTMRb495XB926\n\n" .
+            "📍 *REGIONAL SANTA CRUZ*\n" .
+            "📌 Aeropuerto El Trompillo – ingreso al aeropuerto, al fondo, *TAMEP CARGO*\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 13:00\n" .
+            "📞 *71343233*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n" .
+            "📍 *REGIONAL TRINIDAD*\n" .
+            "📌 Aeropuerto Teniente Jorge Henrich Arauz (TTD)\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 13:00\n" .
+            "📞 *72059370*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/HBGy7sk2oE2egDaF6\n\n" .
+            "📍 *REGIONAL GUAYARAMERÍN*\n" .
+            "📌 Aeropuerto de Guayaramerín\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 13:00\n" .
+            "📞 *75898364*\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/4YQQsNRnmdrLTnTA8\n\n" .
             "📍 Acércate a cualquiera de nuestras oficinas regionales y recibe información sobre nuestros servicios de *envío de carga y encomiendas*."
         );
 
+        // Si el mensaje personalizado en BD contiene la URL genérica de la web o la regional Riberalta, limpiarlo
+        $text = preg_replace(
+            '/•\s*Seguimiento y estado de la carga vía Web\s+https?:\/\/(www\.)?tamep\.bo\/?/iu',
+            '• Requisitos, políticas y detalle de servicios en nuestra sección de Carga y Envío',
+            $text
+        ) ?? $text;
+        $text = preg_replace('/📍\s*\*?REGIONAL RIBERALTA\*?[\s\S]*?(?=📍\s*\*?REGIONAL|📍\s*Acércate|$)/iu', '', $text) ?? $text;
+
         $buttons = [
-            ['id' => 'btn_asesor', 'title' => '👤 Hablar con Asesor de Carga'],
+            ['id' => 'ir_carga_envio', 'title' => '📦 Ir a Información de Carga y Envío'],
             ['id' => 'menu_volver', 'title' => '🏠 Menú Principal'],
         ];
 
@@ -786,59 +762,55 @@ class WebChatBotService
 
         $text = BotMessage::getText(
             'info_oficinas',
-            "🇧🇴✈️ *TAMEP CONECTA BOLIVIA*\n\n".
-            "Para brindarte una atención más cercana, ponemos a tu disposición nuestras *OFICINAS REGIONALES*:\n\n".
-            "📍 *REGIONAL LA PAZ*\n".
-            "📌 Av. Montes esq. José María Serrano N.º 734\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/uNhcw3m1bhizLs2u7\n\n".
-            "📍 *REGIONAL EL ALTO*\n".
-            "📌 Av. Juan Pablo II, lado Polideportivo Héroes de Octubre – Transporte Aéreo Militar (TAM)\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/g62pQMn4DE9xvzca6\n\n".
-            "📍 *REGIONAL COBIJA*\n".
-            "📌 Av. 9 de Febrero, frente al Regimiento Policial\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
-            "📍 *REGIONAL COCHABAMBA*\n".
-            "📌 Aeropuerto Internacional Jorge Wilstermann\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/iRpueTMRb495XB926\n\n".
-            "📍 *REGIONAL SANTA CRUZ*\n".
-            "📌 Aeropuerto El Trompillo – ingreso al aeropuerto, al fondo\n".
-            "📌 Aeropuerto Internacional de Viru Viru\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/evjdQxK9kgyaxiKP9?g_st=aw\n".
-            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n".
-            "📍 *REGIONAL TRINIDAD*\n".
-            "📌 Aeropuerto Teniente Jorge Henrich Arauz (TTD)\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/HBGy7sk2oE2egDaF6\n\n".
-            "📍 *REGIONAL RIBERALTA*\n".
-            "📌 Aeropuerto de Riberalta\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
-            "📍 Ubicación: https://maps.app.goo.gl/XPiwwLSWxcLcKQjZ7\n\n".
-            "📍 *REGIONAL GUAYARAMERÍN*\n".
-            "📌 Aeropuerto de Guayaramerín\n".
-            "🕐 Lunes a viernes: 08:00 – 16:00\n".
-            "🕐 Sábados: 08:00 – 12:00\n".
-            "📞 73748234 - 71593829\n".
+            "🇧🇴✈️ *TAMEP CONECTA BOLIVIA*\n\n" .
+            "Para brindarte una atención más cercana, ponemos a tu disposición nuestras *OFICINAS REGIONALES*:\n\n" .
+            "📍 *REGIONAL LA PAZ*\n" .
+            "📌 Av. Montes esq. José María Serrano N.º 734\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/uNhcw3m1bhizLs2u7\n\n" .
+            "📍 *REGIONAL EL ALTO*\n" .
+            "📌 Av. Juan Pablo II, lado Polideportivo Héroes de Octubre – Transporte Aéreo Militar (TAM)\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/g62pQMn4DE9xvzca6\n\n" .
+            "📍 *REGIONAL COBIJA*\n" .
+            "📌 Av. 9 de Febrero, frente al Regimiento Policial\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n" .
+            "📍 *REGIONAL COCHABAMBA*\n" .
+            "📌 Aeropuerto Internacional Jorge Wilstermann\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/iRpueTMRb495XB926\n\n" .
+            "📍 *REGIONAL SANTA CRUZ*\n" .
+            "📌 Aeropuerto El Trompillo – ingreso al aeropuerto, al fondo\n" .
+            "📌 Aeropuerto Internacional de Viru Viru\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/evjdQxK9kgyaxiKP9?g_st=aw\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/yzSmP5BgTJ8bT9au7\n\n" .
+            "📍 *REGIONAL TRINIDAD*\n" .
+            "📌 Aeropuerto Teniente Jorge Henrich Arauz (TTD)\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
+            "📍 Ubicación: https://maps.app.goo.gl/HBGy7sk2oE2egDaF6\n\n" .
+            "📍 *REGIONAL GUAYARAMERÍN*\n" .
+            "📌 Aeropuerto de Guayaramerín\n" .
+            "🕐 Lunes a viernes: 08:00 – 16:00\n" .
+            "🕐 Sábados: 08:00 – 12:00\n" .
+            "📞 73748234 - 71593829\n" .
             "📍 Ubicación: https://maps.app.goo.gl/4YQQsNRnmdrLTnTA8"
         );
+
+        $text = preg_replace('/📍\s*\*?REGIONAL RIBERALTA\*?[\s\S]*?(?=📍\s*\*?REGIONAL|$)/iu', '', $text) ?? $text;
 
         $buttons = [
             ['id' => 'btn_asesor', 'title' => '👤 Hablar con un Asesor'],
@@ -869,10 +841,15 @@ class WebChatBotService
         try {
             app(WebPushService::class)->notifyWaitingPassenger($conv, "Web Chat: {$reason}");
         } catch (\Throwable $e) {
-            Log::warning('[WebChatBotService] Error al enviar push de handoff: '.$e->getMessage());
+            Log::warning('[WebChatBotService] Error al enviar push de handoff: ' . $e->getMessage());
         }
 
-        // 2. Crear lead en el CRM para la gestión comercial
+        // 2. Crear lead en el CRM para la gestión comercial (evitando duplicados por spam en menos de 2 minutos)
+        $recentDuplicate = Lead::where('conversation_id', $conv->id)
+            ->where('status', 'nuevo')
+            ->where('created_at', '>=', now()->subMinutes(2))
+            ->exists();
+
         $selectedFlight = $session['selected_flight'] ?? null;
         $origin = $session['origin'] ?? ($selectedFlight['origin'] ?? 'VVI');
         $destination = $session['destination'] ?? ($selectedFlight['destination'] ?? 'LPB');
@@ -882,43 +859,45 @@ class WebChatBotService
 
         $originCity = $session['origin_city'] ?? ($this->cities[$origin] ?? $origin);
         $destCity = $session['destination_city'] ?? ($this->cities[$destination] ?? $destination);
-        $routeStr = ! empty($session['destination']) ? "{$originCity} ({$origin}) ➔ {$destCity} ({$destination})" : '';
+        $routeStr = !empty($session['destination']) ? "{$originCity} ({$origin}) ➔ {$destCity} ({$destination})" : '';
 
-        $leadData = [
-            'conversation_id' => $conv->id,
-            'channel' => 'web',
-            'phone' => $session['contact_phone'] ?? $conv->phone,
-            'type' => 'compra_pasaje',
-            'passenger_name' => $conv->contact_name ?: ($session['passenger_name'] ?? 'Visitante Web'),
-            'origin' => $origin,
-            'destination' => $destination,
-            'flight_date' => $flightDate,
-            'flight_number' => $flightNumber,
-            'total_price' => $price,
-            'status' => 'nuevo',
-            'details' => ! empty($routeStr)
-                ? "{$reason} | Ruta: {$routeStr}"
-                : $reason,
-            'bot_payload' => $session,
-        ];
+        if (!$recentDuplicate) {
+            $leadData = [
+                'conversation_id' => $conv->id,
+                'channel' => 'web',
+                'phone' => $session['contact_phone'] ?? $conv->phone,
+                'type' => 'compra_pasaje',
+                'passenger_name' => $conv->contact_name ?: ($session['passenger_name'] ?? 'Visitante Web'),
+                'origin' => $origin,
+                'destination' => $destination,
+                'flight_date' => $flightDate,
+                'flight_number' => $flightNumber,
+                'total_price' => $price,
+                'status' => 'nuevo',
+                'details' => !empty($routeStr)
+                    ? "{$reason} | Ruta: {$routeStr}"
+                    : $reason,
+                'bot_payload' => $session,
+            ];
 
-        try {
-            Lead::create($leadData);
-        } catch (\Throwable $e) {
-            Log::warning('[LeadCreate Web handoff] '.$e->getMessage());
+            try {
+                Lead::create($leadData);
+            } catch (\Throwable $e) {
+                Log::warning('[LeadCreate Web handoff] ' . $e->getMessage());
+            }
         }
 
         // 3. Notificar al pasajero en el chat
         $flightDetailsText = '';
         if ($selectedFlight) {
             $flightDetailsText = "\n• Vuelo: *{$flightNumber}*\n• Tarifa: *{$price} BOB*\n• Fecha: *{$flightDate}*\n";
-        } elseif (! empty($routeStr)) {
+        } elseif (!empty($routeStr)) {
             $flightDetailsText = "\n• Ruta: *{$routeStr}*\n• Fecha deseada: *{$flightDate}*\n";
         }
 
-        $replyText = "👤 *CONECTANDO CON UN ASESOR DE VENTAS*\n\n".
-                     "¡Hemos transferido tu solicitud a nuestro equipo comercial!{$flightDetailsText}\n".
-                     'Un asesor te atenderá en unos momentos para confirmar tu reserva y emitir tu pasaje.';
+        $replyText = "👤 *CONECTANDO CON UN ASESOR DE VENTAS*\n\n" .
+            "¡Hemos transferido tu solicitud a nuestro equipo comercial!{$flightDetailsText}\n" .
+            'Un asesor te atenderá en unos momentos para confirmar tu reserva y emitir tu pasaje.';
 
         $buttons = [
             ['id' => 'menu_volver', 'title' => '🏠 Volver al Menú Principal'],
@@ -965,8 +944,17 @@ class WebChatBotService
     protected function isAgentRequest(string $norm): bool
     {
         $keywords = [
-            'asesor', 'agente', 'humano', 'operador', 'persona', 'ventas', 'ejecutivo',
-            'quiero hablar', 'atencion', 'hablar con alguien', 'comunicarme con',
+            'asesor',
+            'agente',
+            'humano',
+            'operador',
+            'persona',
+            'ventas',
+            'ejecutivo',
+            'quiero hablar',
+            'atencion',
+            'hablar con alguien',
+            'comunicarme con',
         ];
 
         foreach ($keywords as $kw) {
