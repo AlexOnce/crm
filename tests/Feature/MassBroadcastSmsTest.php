@@ -13,6 +13,7 @@ use App\Services\FlightMicroservice;
 use App\Services\GoipSmsService;
 use App\Services\MetaWhatsAppService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -812,5 +813,39 @@ class MassBroadcastSmsTest extends TestCase
         $this->assertNotNull($campaign);
         $this->assertEquals('hybrid', $campaign->channel);
         $this->assertEquals('2', $campaign->filters['goip_line']);
+    }
+
+    public function test_goip_service_routes_requests_through_https_bridge_when_configured(): void
+    {
+        config([
+            'services.goip.bridge_url' => 'https://goip-tamep.example.workers.dev',
+            'services.goip.bridge_token' => 'secret-bridge-token-123',
+        ]);
+
+        Http::fake([
+            'https://goip-tamep.example.workers.dev/default/en_US/status.xml*' => Http::response(
+                '<status><l1_gsm_sim>Y</l1_gsm_sim><l1_gsm_status>Y</l1_gsm_status><l1_gsm_cur_oper>Entel</l1_gsm_cur_oper><l1_gsm_signal>30</l1_gsm_signal><l1_line_state>IDLE</l1_line_state></status>',
+                200
+            ),
+            'https://goip-tamep.example.workers.dev/default/en_US/send.html*' => Http::response(
+                'Sending,L1 Send SMS to:74844348; ID:abc12345',
+                200
+            ),
+        ]);
+
+        $service = new GoipSmsService();
+
+        $health = $service->checkGatewayHealth();
+        $this->assertTrue($health['online']);
+        $this->assertTrue($health['via_bridge']);
+
+        $result = $service->sendSms('74844348', 'TAMEP Prueba via Cloudflare Worker', 1, false, false);
+        $this->assertTrue($result['success']);
+        $this->assertSame('abc12345', $result['message_id']);
+
+        Http::assertSent(function ($request) {
+            return str_starts_with($request->url(), 'https://goip-tamep.example.workers.dev/default/en_US/send.html')
+                && $request->hasHeader('X-Bridge-Token', 'secret-bridge-token-123');
+        });
     }
 }

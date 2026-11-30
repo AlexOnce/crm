@@ -240,7 +240,7 @@ class MassBroadcastController extends Controller
             ? $validated['title']
             : ('Aviso Vuelo '.($validated['flight_number'] ? 'TM-'.preg_replace('/^TM-?/i', '', $validated['flight_number']) : 'TAMep').' '.($validated['flight_date'] ?? now()->format('d/m/Y')));
 
-        return DB::transaction(function () use ($validated, $request) {
+        $creationResult = DB::transaction(function () use ($validated, $request) {
             // 1. Obtener lista de destinatarios únicos
             $query = Lead::query();
 
@@ -419,8 +419,24 @@ class MassBroadcastController extends Controller
             // 4. Despachar el Job Orquestador en segundo plano
             ProcessMassBroadcastJob::dispatch($campaign);
 
-            // Si se solicita despacho inmediato (procesar de una vez sin consola):
-            if ($request->boolean('dispatch_immediate')) {
+            return [
+                'campaign' => $campaign,
+                'total' => $total,
+            ];
+        });
+
+        if ($creationResult instanceof JsonResponse) {
+            return $creationResult;
+        }
+
+        /** @var BroadcastCampaign $campaign */
+        $campaign = $creationResult['campaign'];
+        $total = $creationResult['total'];
+
+        // Si se solicita despacho inmediato, ejecutar fuera de la transacción BD
+        // para no mantener bloqueos ni revertir la campaña ante timeouts de cPanel
+        if ($request->boolean('dispatch_immediate')) {
+            try {
                 @set_time_limit(120);
                 Artisan::call('queue:work', [
                     '--stop-when-empty' => true,
@@ -428,14 +444,16 @@ class MassBroadcastController extends Controller
                     '--tries' => 3,
                     '--max-time' => 20,
                 ]);
+            } catch (\Throwable $e) {
+                Log::warning("MassBroadcastController: Despacho inmediato interrumpido para campaña #{$campaign->id}: ".$e->getMessage());
             }
+        }
 
-            return response()->json([
-                'success' => true,
-                'message' => "Campaña '{$campaign->title}' iniciada correctamente con {$total} destinatarios.",
-                'campaign' => $campaign->fresh()->load('user:id,name'),
-            ], 201);
-        });
+        return response()->json([
+            'success' => true,
+            'message' => "Campaña '{$campaign->title}' iniciada correctamente con {$total} destinatarios.",
+            'campaign' => $campaign->fresh()->load('user:id,name'),
+        ], 201);
     }
 
     /**

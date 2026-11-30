@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -53,6 +54,16 @@ class GoipSmsService
      */
     protected int $baseDelay;
 
+    /**
+     * URL opcional del puente HTTPS (ej. Cloudflare Worker) para enrutar peticiones al GoIP.
+     */
+    protected string $bridgeUrl;
+
+    /**
+     * Token secreto enviado en la cabecera X-Bridge-Token cuando se usa el puente HTTPS.
+     */
+    protected string $bridgeToken;
+
     public function __construct()
     {
         $this->host = (string) config('services.goip.host', env('GOIP_HOST', '192.168.1.100'));
@@ -62,6 +73,47 @@ class GoipSmsService
         $this->defaultLine = (int) config('services.goip.line', env('GOIP_LINE', 1));
         $this->timeout = (int) config('services.goip.timeout', env('GOIP_TIMEOUT_SECONDS', 20));
         $this->baseDelay = (int) config('services.goip.delay', env('GOIP_DELAY_SECONDS', 15));
+        $this->bridgeUrl = trim((string) config('services.goip.bridge_url', env('GOIP_BRIDGE_URL', '')));
+        $this->bridgeToken = trim((string) config('services.goip.bridge_token', env('GOIP_BRIDGE_TOKEN', '')));
+    }
+
+    /**
+     * Indica si el tráfico hacia el GoIP está configurado para salir a través del puente HTTPS.
+     */
+    public function isUsingBridge(): bool
+    {
+        return $this->bridgeUrl !== '';
+    }
+
+    /**
+     * Construye la URL final del endpoint del GoIP (directa o a través del puente HTTPS).
+     */
+    protected function buildGoipUrl(string $path): string
+    {
+        $cleanPath = ltrim($path, '/');
+
+        if ($this->isUsingBridge()) {
+            return rtrim($this->bridgeUrl, '/').'/'.$cleanPath;
+        }
+
+        return "http://{$this->host}:{$this->port}/{$cleanPath}";
+    }
+
+    /**
+     * Construye el cliente HTTP con autenticación Basic del GoIP y cabecera del puente si aplica.
+     */
+    protected function buildHttpClient(int $timeout): PendingRequest
+    {
+        $client = Http::timeout($timeout)
+            ->withBasicAuth($this->username, $this->password);
+
+        if ($this->isUsingBridge() && $this->bridgeToken !== '') {
+            $client = $client->withHeaders([
+                'X-Bridge-Token' => $this->bridgeToken,
+            ]);
+        }
+
+        return $client;
     }
 
     /**
@@ -159,7 +211,7 @@ class GoipSmsService
             ];
         }
 
-        $endpoint = "http://{$this->host}:{$this->port}/default/en_US/send.html";
+        $endpoint = $this->buildGoipUrl('default/en_US/send.html');
 
         try {
             $candidateLines = [$slotLine];
@@ -183,10 +235,10 @@ class GoipSmsService
                         'segments' => $segmentsData['segments'],
                         'line' => $currentLine,
                         'attempt' => $attempt,
+                        'via_bridge' => $this->isUsingBridge(),
                     ]);
 
-                    $response = Http::timeout($this->timeout)
-                        ->withBasicAuth($this->username, $this->password)
+                    $response = $this->buildHttpClient($this->timeout)
                         ->get($endpoint, [
                             'u' => $this->username,
                             'p' => $this->password,
@@ -360,13 +412,10 @@ class GoipSmsService
     {
         $slotLine = $line ?? $this->defaultLine;
         $start = microtime(true);
-        $endpoint = "http://{$this->host}:{$this->port}/default/en_US/tools.html";
-        $endpoint = "http://{$this->host}:{$this->port}/default/en_US/status.xml";
+        $endpoint = $this->buildGoipUrl('default/en_US/status.xml');
 
         try {
-            $response = Http::timeout(5)
-            $response = Http::timeout(10)
-                ->withBasicAuth($this->username, $this->password)
+            $response = $this->buildHttpClient(10)
                 ->get($endpoint);
 
             $latency = (int) round((microtime(true) - $start) * 1000);
@@ -383,7 +432,6 @@ class GoipSmsService
             $activeLines = $this->getActiveLines();
             $linesStats = [];
             foreach ($activeLines as $l) {
-                $lStats = $this->getUsageStats((int) $l);
                 $lineNum = (int) $l;
                 $lStats = $this->getUsageStats($lineNum);
 
@@ -400,8 +448,6 @@ class GoipSmsService
                 $lineState = trim(strip_tags($stateMatch[1] ?? 'IDLE'));
 
                 $linesStats[] = [
-                    'line' => (int) $l,
-                    'port_name' => 'Puerto '.(int) $l,
                     'line' => $lineNum,
                     'port_name' => 'Puerto '.$lineNum,
                     'sim_inserted' => $simInserted,
@@ -416,15 +462,26 @@ class GoipSmsService
                 ];
             }
 
+            $isOnline = $this->isUsingBridge()
+                ? ($response->successful() && ! $this->hasGoipError($xmlBody))
+                : ($response->successful() || $response->status() === 401 || $response->status() === 200);
+
+            $statusMessage = $this->isUsingBridge()
+                ? ($isOnline
+                    ? 'Gateway GoIP alcanzable vía puente HTTPS (Cloudflare Worker).'
+                    : 'El puente HTTPS respondió HTTP '.$response->status().': '.mb_substr(trim($xmlBody), 0, 160))
+                : 'Gateway GoIP alcanzable en red local/VPN.';
+
             return [
-                'online' => $response->successful() || $response->status() === 401 || $response->status() === 200,
+                'online' => $isOnline,
                 'host' => $this->host,
                 'port' => $this->port,
+                'via_bridge' => $this->isUsingBridge(),
                 'line' => $slotLine,
                 'active_lines' => $activeLines,
                 'lines' => $linesStats,
                 'interleaving_enabled' => count($activeLines) > 1,
-                'status_message' => 'Gateway GoIP alcanzable en red local/VPN.',
+                'status_message' => $statusMessage,
                 'latency_ms' => $latency,
                 'compliance' => [
                     'hourly_sent' => $stats['hourly'],

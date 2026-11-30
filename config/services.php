@@ -72,6 +72,8 @@ return [
         'lines' => array_map('intval', explode(',', (string) env('GOIP_LINES', '1,2'))),
         'delay' => (int) env('GOIP_DELAY_SECONDS', 15),
         'timeout' => (int) env('GOIP_TIMEOUT_SECONDS', 20),
+        'bridge_url' => env('GOIP_BRIDGE_URL', ''),
+        'bridge_token' => env('GOIP_BRIDGE_TOKEN', ''),
     ],
 
     'issabel' => [
