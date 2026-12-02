@@ -10,9 +10,11 @@ use App\Models\Lead;
 use App\Services\FlightManifestParserService;
 use App\Services\FlightMicroservice;
 use App\Services\GoipSmsService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -475,18 +477,49 @@ class MassBroadcastController extends Controller
     /**
      * Detalle de una campaña con sus destinatarios y estados.
      */
-    public function show(BroadcastCampaign $campaign): JsonResponse
+    public function show(Request $request, BroadcastCampaign $campaign): JsonResponse
     {
-        $recipients = $campaign->recipients()
+        $query = $campaign->recipients()
             ->with('lead:id,booking_reference')
-            ->orderBy('id')
-            ->paginate(50);
+            ->orderBy('id');
+
+        if ($request->boolean('all')) {
+            return response()->json([
+                'success' => true,
+                'campaign' => $campaign->load('user:id,name'),
+                'recipients' => $query->get(),
+            ]);
+        }
+
+        $recipients = $query->paginate(50);
 
         return response()->json([
             'success' => true,
             'campaign' => $campaign->load('user:id,name'),
             'recipients' => $recipients,
         ]);
+    }
+
+    /**
+     * Exporta en PDF el listado completo de pasajeros notificados de una campaña SMS.
+     */
+    public function exportPdf(BroadcastCampaign $campaign): Response
+    {
+        $campaign->load('user:id,name');
+        $recipients = $campaign->recipients()
+            ->with('lead:id,booking_reference')
+            ->orderBy('id')
+            ->get();
+
+        $pdf = Pdf::loadView('pdf.broadcast-report', [
+            'campaign' => $campaign,
+            'recipients' => $recipients,
+        ])->setPaper('a4', 'landscape');
+
+        $safeSlug = preg_replace('/[^a-zA-Z0-9_-]+/', '_', $campaign->title ?: 'campana_'.$campaign->id);
+        $filename = 'reporte_sms_'.$campaign->id.'_'.trim((string) $safeSlug, '_').'.pdf';
+
+        return $pdf->download($filename);
     }
 
     /**

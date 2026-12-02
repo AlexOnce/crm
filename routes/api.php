@@ -129,6 +129,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/broadcasts', [MassBroadcastController::class, 'index']);
         Route::post('/broadcasts', [MassBroadcastController::class, 'store']);
         Route::get('/broadcasts/{campaign}', [MassBroadcastController::class, 'show']);
+        Route::get('/broadcasts/{campaign}/export-pdf', [MassBroadcastController::class, 'exportPdf']);
         Route::post('/broadcasts/{campaign}/retry-failed', [MassBroadcastController::class, 'retryFailed']);
         Route::post('/broadcasts/{campaign}/cancel', [MassBroadcastController::class, 'cancel']);
 

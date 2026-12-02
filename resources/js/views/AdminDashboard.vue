@@ -3480,50 +3480,38 @@
         @click.self="broadcastDetailModal.isOpen = false"
       >
         <div class="w-full max-w-5xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-6 space-y-4 my-8 max-h-[90vh] overflow-y-auto animate-slide-up">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+          <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white truncate">
                 Reporte de Entrega: {{ broadcastDetailModal.campaign?.title }}
               </h3>
               <p class="text-[11px] text-slate-500">
                 {{ broadcastDetailModal.campaign?.sent_count }} de {{ broadcastDetailModal.campaign?.total_recipients }} entregados por GoIP (Entel)
               </p>
             </div>
-            <button 
-              type="button" 
-              @click="broadcastDetailModal.isOpen = false"
-              class="px-2 py-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer text-xs"
-            >
-              ✕
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                @click="exportCampaignPdf(broadcastDetailModal.campaign)"
+                :disabled="exportingCampaignPdf"
+                class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Descargar reporte completo de pasajeros notificados en PDF"
+              >
+                <Loader2 v-if="exportingCampaignPdf" class="w-3.5 h-3.5 animate-spin" />
+                <FileText v-else class="w-3.5 h-3.5" />
+                <span>{{ exportingCampaignPdf ? 'Generando PDF...' : 'Exportar PDF' }}</span>
+              </button>
+              <button 
+                type="button" 
+                @click="broadcastDetailModal.isOpen = false"
+                class="px-2 py-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer text-xs"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
-          <!-- Mensaje Real Recibido por los Pasajeros (Ejemplo) -->
-          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
-            <div class="flex items-center justify-between flex-wrap gap-2">
-              <span class="text-[10px] text-slate-500 uppercase font-sans font-bold tracking-wider">
-                Mensaje Recibido por los Pasajeros (Ejemplo):
-              </span>
-              <span v-if="broadcastDetailModal.recipients?.[0]?.passenger_name" class="text-[11px] text-slate-400 font-sans">
-                Para: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ broadcastDetailModal.recipients[0].passenger_name }}</span>
-              </span>
-            </div>
-            <div class="text-xs text-slate-800 dark:text-slate-200 font-sans leading-relaxed whitespace-pre-wrap bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200/70 dark:border-slate-800 shadow-sm">
-              {{ broadcastDetailModal.recipients?.[0]?.message || broadcastDetailModal.campaign?.message }}
-            </div>
-
-            <!-- Plantilla técnica colapsable (opcional) -->
-            <details v-if="broadcastDetailModal.campaign?.message" class="pt-1">
-              <summary class="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer select-none">
-                Ver plantilla técnica con variables
-              </summary>
-              <div class="mt-1.5 p-2 rounded-lg bg-slate-100 dark:bg-slate-900/80 font-mono text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 whitespace-pre-wrap">
-                {{ broadcastDetailModal.campaign?.message }}
-              </div>
-            </details>
-          </div>
-
-          <!-- Lista de Destinatarios de la Campaña -->
+          <!-- Lista de Destinatarios y Mensajes Recibidos -->
           <div v-if="broadcastDetailModal.loading" class="p-8 text-center">
             <Loader2 class="w-6 h-6 animate-spin text-sky-500 mx-auto" />
             <p class="text-xs text-slate-400 mt-2">Cargando reporte de pasajeros...</p>
@@ -3598,11 +3586,8 @@
                       {{ r.error_message }}
                     </div>
                   </td>
-                  <td class="p-2.5 min-w-[260px] max-w-[380px]">
-                    <div 
-                      class="text-[11px] leading-relaxed text-slate-700 dark:text-slate-300 font-sans line-clamp-2 hover:line-clamp-none transition-all cursor-pointer"
-                      :title="r.message || broadcastDetailModal.campaign?.message"
-                    >
+                  <td class="p-2.5 min-w-[280px] max-w-[420px]">
+                    <div class="text-[11px] leading-relaxed text-slate-700 dark:text-slate-200 font-sans whitespace-pre-wrap">
                       {{ r.message || broadcastDetailModal.campaign?.message }}
                     </div>
                   </td>
@@ -3908,6 +3893,7 @@ import {
 import logoImg from '../../images/logo.jpg';
 import UserProfileModal from '@/components/profile/UserProfileModal.vue';
 import CallCenterBroadcastPanel from '@/components/callcenter/CallCenterBroadcastPanel.vue';
+import { generarReporteBroadcastPDF } from '@/services/broadcastPdfGenerator';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -5633,6 +5619,27 @@ function clearBroadcastFilters() {
   broadcastFilters.value.flight_number = '';
   broadcastFilters.value.date = '';
   fetchBroadcastCampaigns(1);
+}
+
+const exportingCampaignPdf = ref(false);
+
+async function exportCampaignPdf(campaign) {
+  if (!campaign?.id || exportingCampaignPdf.value) return;
+  exportingCampaignPdf.value = true;
+  try {
+    const res = await api.get(`/admin/broadcasts/${campaign.id}`, { params: { all: 1 } });
+    const fullCampaign = res.data?.campaign || campaign;
+    const allRecipients = Array.isArray(res.data?.recipients)
+      ? res.data.recipients
+      : (res.data?.recipients?.data || broadcastDetailModal.value.recipients || []);
+
+    await generarReporteBroadcastPDF(fullCampaign, allRecipients, lineAliases.value);
+  } catch (err) {
+    console.error('Error al exportar PDF de campaña:', err);
+    alert('No se pudo generar el reporte PDF de pasajeros notificados.');
+  } finally {
+    exportingCampaignPdf.value = false;
+  }
 }
 
 async function openCampaignDetails(campaign, page = 1) {
