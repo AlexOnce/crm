@@ -40,7 +40,7 @@ Route::post('/auth/login', [AuthController::class, 'login'])
 | Web Chat Público (Integración con Página Web TAMep)
 |--------------------------------------------------------------------------
 */
-Route::prefix('webchat')->group(function () {
+Route::prefix('webchat')->middleware([\App\Http\Middleware\VerifyWebChatOrigin::class])->group(function () {
     Route::post('/init', [WebChatController::class, 'init'])->middleware('throttle:15,1');
     Route::post('/message', [WebChatController::class, 'sendMessage'])->middleware('throttle:30,1');
     Route::get('/messages', [WebChatController::class, 'getMessages'])->middleware('throttle:60,1');

@@ -67,6 +67,13 @@ class WebChatController extends Controller
             return null;
         }
 
+        // Vinculación estricta de sesión al User-Agent (Anti-Session Hijacking / Anti-Falsificación)
+        $currentUaHash = hash('sha256', substr((string) $request->userAgent(), 0, 500));
+        $storedUaHash = $conversation->session_data['ua_hash'] ?? null;
+        if ($storedUaHash && ! hash_equals($storedUaHash, $currentUaHash)) {
+            return null;
+        }
+
         // Migrar transparentemente tokens antiguos en texto plano a SHA-256
         if ($conversation->visitor_token === $rawToken) {
             $conversation->update(['visitor_token' => $hashedToken]);
@@ -99,6 +106,14 @@ class WebChatController extends Controller
         $conversation = $this->getConversationByToken($request);
         $fromIdentification = $request->boolean('from_identification');
 
+        // Protección Honeypot anti-bots: si un bot llena el campo oculto 'website', rechazar
+        if ($request->filled('website')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Solicitud rechazada por validación de seguridad.',
+            ], 422);
+        }
+
         // Validar aceptación obligatoria de normativas EPTAM y formato de datos al identificarse
         if ($fromIdentification || ! $conversation) {
             if ($fromIdentification && (! $request->boolean('terms_accepted') || ! $request->boolean('privacy_accepted'))) {
@@ -106,6 +121,25 @@ class WebChatController extends Controller
                     'success' => false,
                     'message' => 'Debes aceptar los Términos y Condiciones y la Política de Privacidad de EPTAM para iniciar el chat.',
                 ], 422);
+            }
+
+            if ($fromIdentification) {
+                $cleanCheckName = $this->sanitizeInput((string) $request->input('name', ''), 80) ?? '';
+                $cleanCheckPhone = preg_replace('/[^\d+]/', '', (string) $request->input('phone', '')) ?? '';
+
+                if (mb_strlen($cleanCheckName) < 3 || ! preg_match('/^[\p{L}\s.\'-]{3,80}$/u', $cleanCheckName)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Por favor ingresa un nombre y apellido válido (solo letras, mínimo 3 caracteres).',
+                    ], 422);
+                }
+
+                if (! preg_match('/^(?:\+?591)?[567]\d{7}$/', $cleanCheckPhone)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Por favor ingresa un número de celular válido de Bolivia (8 dígitos, iniciando con 5, 6 o 7).',
+                    ], 422);
+                }
             }
         }
 
@@ -148,6 +182,7 @@ class WebChatController extends Controller
                     'privacy_accepted' => $request->boolean('privacy_accepted', true),
                     'policies_accepted_at' => now()->toIso8601String(),
                     'consent_ip' => $ip,
+                    'ua_hash' => hash('sha256', $ua),
                 ],
             ]);
 
