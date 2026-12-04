@@ -258,6 +258,179 @@ function amiDispatchMessage(
     ];
 }
 
+function amiCleanCallerIdName(string $rawCallerId, string $ext): string
+{
+    $name = preg_replace('/<[^>]*>/', '', $rawCallerId);
+    $name = trim((string) $name, " \t\n\r\0\x0B\"'");
+    $name = trim((string) preg_replace('/\s+/', ' ', $name));
+
+    if ($name === '' || strcasecmp($name, 'device') === 0 || $name === $ext) {
+        return '';
+    }
+
+    return $name;
+}
+
+function amiExtractCi(string $text, string $ext = ''): string
+{
+    $clean = trim($text);
+    if ($clean === '') {
+        return '';
+    }
+
+    // Quitar etiquetas <...> tipo <520>
+    $withoutAngle = trim((string) preg_replace('/<[^>]*>/', ' ', $clean));
+
+    if (preg_match_all('/\b(\d{5,10}(?:-[A-Z0-9]{1,2}|[A-Z]{1,2})?)\b/iu', $withoutAngle, $matches)) {
+        foreach ($matches[1] as $cand) {
+            $upper = strtoupper(trim($cand));
+            if ($ext !== '' && $upper === $ext && strlen($ext) <= 4) {
+                continue;
+            }
+
+            return $upper;
+        }
+    }
+
+    return '';
+}
+
+function amiLoadExtensionProfiles($socket, array $extList, int $timeout): array
+{
+    $profiles = [];
+
+    $setField = function (string $ext, string $field, string $val) use (&$profiles): void {
+        if ($val === '') {
+            return;
+        }
+        if (! isset($profiles[$ext])) {
+            $profiles[$ext] = ['name' => '', 'ci' => ''];
+        }
+        if ($profiles[$ext][$field] === '') {
+            $profiles[$ext][$field] = $val;
+        }
+    };
+
+    // 1. Lectura directa ultrarrápida desde /etc/asterisk/sip_additional.conf (si tiene permisos en Issabel)
+    $sipConfPath = '/etc/asterisk/sip_additional.conf';
+    if (is_file($sipConfPath) && is_readable($sipConfPath)) {
+        $lines = @file($sipConfPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (is_array($lines)) {
+            $currentSection = null;
+            foreach ($lines as $line) {
+                $line = trim($line);
+                if ($line === '' || $line[0] === ';') {
+                    continue;
+                }
+                if (preg_match('/^\[([^\]]+)\]$/', $line, $m)) {
+                    $currentSection = trim($m[1]);
+                    continue;
+                }
+                if ($currentSection === null || strpos($line, '=') === false) {
+                    continue;
+                }
+                [$key, $val] = explode('=', $line, 2);
+                $key = strtolower(trim($key));
+                $val = trim($val);
+
+                if ($key === 'callerid') {
+                    $setField($currentSection, 'name', amiCleanCallerIdName($val, $currentSection));
+                    $setField($currentSection, 'ci', amiExtractCi($val, $currentSection));
+                } elseif (in_array($key, ['accountcode', 'ci', 'carnet', 'dni', 'outboundcid'], true)) {
+                    $ciVal = amiExtractCi($val, $currentSection);
+                    $setField($currentSection, 'ci', $ciVal !== '' ? $ciVal : strtoupper($val));
+                } elseif ($key === 'description') {
+                    $setField($currentSection, 'name', amiCleanCallerIdName($val, $currentSection));
+                    $setField($currentSection, 'ci', amiExtractCi($val, $currentSection));
+                } elseif ($key === 'setvar' && preg_match('/^(?:CI|CARNET|DNI|DOCUMENTO)\s*=\s*(.+)$/i', $val, $svm)) {
+                    $setField($currentSection, 'ci', strtoupper(trim($svm[1])));
+                }
+            }
+        }
+    }
+
+    // 2. Fallback AMI 1: GetConfig sobre sip_additional.conf (1 sola llamada AMI)
+    if (empty($profiles)) {
+        $actionId = 'cfg_'.uniqid();
+        amiWrite($socket, [
+            'Action' => 'GetConfig',
+            'Filename' => 'sip_additional.conf',
+            'ActionID' => $actionId,
+        ]);
+        $resp = amiReadResponse($socket, $actionId, $timeout);
+        if (strtolower($resp['Response'] ?? '') === 'success') {
+            $categories = [];
+            foreach ($resp as $k => $v) {
+                if (preg_match('/^Category-(\d+)$/i', $k, $m)) {
+                    $categories[$m[1]] = trim($v);
+                }
+            }
+            foreach ($resp as $k => $v) {
+                if (preg_match('/^Line-(\d+)-\d+$/i', $k, $m)) {
+                    $ext = $categories[$m[1]] ?? null;
+                    if ($ext === null || strpos($v, '=') === false) {
+                        continue;
+                    }
+                    [$key, $val] = explode('=', $v, 2);
+                    $key = strtolower(trim($key));
+                    $val = trim($val);
+
+                    if ($key === 'callerid') {
+                        $setField($ext, 'name', amiCleanCallerIdName($val, $ext));
+                        $setField($ext, 'ci', amiExtractCi($val, $ext));
+                    } elseif (in_array($key, ['accountcode', 'ci', 'carnet', 'dni', 'outboundcid'], true)) {
+                        $ciVal = amiExtractCi($val, $ext);
+                        $setField($ext, 'ci', $ciVal !== '' ? $ciVal : strtoupper($val));
+                    } elseif ($key === 'description') {
+                        $setField($ext, 'name', amiCleanCallerIdName($val, $ext));
+                        $setField($ext, 'ci', amiExtractCi($val, $ext));
+                    } elseif ($key === 'setvar' && preg_match('/^(?:CI|CARNET|DNI|DOCUMENTO)\s*=\s*(.+)$/i', $val, $svm)) {
+                        $setField($ext, 'ci', strtoupper(trim($svm[1])));
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Fallback AMI 2: SIPshowpeer para extensiones sin nombre o sin CI
+    $missing = array_values(array_filter($extList, fn ($e) => empty($profiles[$e]['name']) || empty($profiles[$e]['ci'])));
+    if (! empty($missing)) {
+        $peerTimeout = min($timeout, 3);
+        foreach ($missing as $ext) {
+            $actionId = 'peer_'.uniqid();
+            amiWrite($socket, [
+                'Action' => 'SIPshowpeer',
+                'Peer' => $ext,
+                'ActionID' => $actionId,
+            ]);
+            $resp = amiReadResponse($socket, $actionId, $peerTimeout);
+            if (strtolower($resp['Response'] ?? '') === 'success') {
+                $rawCid = (string) ($resp['Callerid'] ?? ($resp['Description'] ?? ''));
+                $setField($ext, 'name', amiCleanCallerIdName($rawCid, $ext));
+
+                $accCode = trim((string) ($resp['Accountcode'] ?? ''));
+                if ($accCode !== '' && strcasecmp($accCode, '<unknown>') !== 0) {
+                    $ciVal = amiExtractCi($accCode, $ext);
+                    $setField($ext, 'ci', $ciVal !== '' ? $ciVal : strtoupper($accCode));
+                }
+                $setField($ext, 'ci', amiExtractCi($rawCid, $ext));
+                if (! empty($resp['Description'])) {
+                    $setField($ext, 'ci', amiExtractCi((string) $resp['Description'], $ext));
+                }
+            }
+        }
+    }
+
+    // 4. Si la propia extensión tiene >= 5 dígitos (registro con CI como extensión), usarla como CI
+    foreach ($extList as $ext) {
+        if (empty($profiles[$ext]['ci']) && strlen($ext) >= 5 && ctype_digit($ext)) {
+            $setField($ext, 'ci', $ext);
+        }
+    }
+
+    return $profiles;
+}
+
 $socket = null;
 try {
     $socket = amiOpenSocket($amiHost, $amiPort, $timeout);
@@ -309,14 +482,17 @@ try {
             }
 
             if ($event === 'PeerEntry') {
-                $rawName = $block['ObjectName'] ?? '';
-                if ($rawName !== '') {
+                $rawName = trim((string) ($block['ObjectName'] ?? ''));
+                // Filtrar solo extensiones numéricas de usuarios (excluye troncales como goip / chip 2)
+                if ($rawName !== '' && ctype_digit($rawName)) {
                     $status = $block['Status'] ?? 'UNKNOWN';
                     $ip = $block['IPaddress'] ?? '-';
                     $isOnline = strpos(strtoupper($status), 'OK') !== false;
+                    $inlineDesc = amiCleanCallerIdName((string) ($block['Description'] ?? ''), $rawName);
 
                     $extensions[] = [
                         'extension' => $rawName,
+                        'name' => $inlineDesc,
                         'ip' => $ip === '-none-' ? '-' : $ip,
                         'status' => $status,
                         'online' => $isOnline,
@@ -325,8 +501,26 @@ try {
             }
         }
 
+        // Resolver nombres de usuario y carnet (CI) desde Issabel
+        $extNumbers = array_column($extensions, 'extension');
+        $resolvedProfiles = amiLoadExtensionProfiles($socket, $extNumbers, $timeout);
+        foreach ($extensions as &$item) {
+            $extNum = $item['extension'];
+            $profile = $resolvedProfiles[$extNum] ?? ['name' => '', 'ci' => ''];
+            $displayName = $profile['name'] !== '' ? $profile['name'] : ($item['name'] ?? '');
+            $item['name'] = $displayName !== '' ? $displayName : "Usuario Ext. {$extNum}";
+            $item['ci'] = $profile['ci'] !== '' ? $profile['ci'] : (strlen($extNum) >= 5 ? $extNum : '');
+            $item['has_name'] = $displayName !== '';
+        }
+        unset($item);
+
         amiLogoff($socket, $timeout);
-        usort($extensions, fn ($a, $b) => strnatcmp($a['extension'], $b['extension']));
+        usort($extensions, function ($a, $b) {
+            if ($a['online'] !== $b['online']) {
+                return $a['online'] ? -1 : 1;
+            }
+            return strnatcasecmp($a['name'], $b['name']);
+        });
 
         echo json_encode([
             'success' => true,

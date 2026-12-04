@@ -360,11 +360,9 @@ class GoipSmsService
     {
         $slotLine = $line ?? $this->defaultLine;
         $start = microtime(true);
-        $endpoint = "http://{$this->host}:{$this->port}/default/en_US/tools.html";
         $endpoint = "http://{$this->host}:{$this->port}/default/en_US/status.xml";
 
         try {
-            $response = Http::timeout(5)
             $response = Http::timeout(10)
                 ->withBasicAuth($this->username, $this->password)
                 ->get($endpoint);
@@ -383,7 +381,6 @@ class GoipSmsService
             $activeLines = $this->getActiveLines();
             $linesStats = [];
             foreach ($activeLines as $l) {
-                $lStats = $this->getUsageStats((int) $l);
                 $lineNum = (int) $l;
                 $lStats = $this->getUsageStats($lineNum);
 

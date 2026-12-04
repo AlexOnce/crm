@@ -75,20 +75,25 @@ def parse_flight_pdf(pdf_path):
         # Nombre del pasajero limpio
         name = " ".join(name_raw.split()).strip()
 
-        # Teléfono boliviano (8 dígitos que comienzan en 6 o 7, con o sin +591 / 591)
-        phone_m = re.search(r'(?:\+?591[\s-]*)?([67]\d{7})\b', rest)
+        # Teléfono boliviano (8 dígitos que comienzan en 5, 6 o 7, con o sin +591 / 591)
+        phone_m = re.search(r'(?:\+?591[\s-]*)?([567]\d{7})\b', rest)
         phone = phone_m.group(1) if phone_m else None
 
         # Email
         email_m = re.search(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', rest)
         email = email_m.group(0).strip().lower() if email_m else None
 
-        # DNI / CI
-        dni_m = re.search(r'\b(\d{5,9}[A-Z]?)\b', rest)
-        dni = dni_m.group(1) if dni_m else None
-        if phone and (dni == phone or dni == '591' + str(phone)):
-            all_nums = re.findall(r'\b(\d{5,9}[A-Z]?)\b', rest)
-            dni = all_nums[1] if len(all_nums) > 1 else None
+        # DNI / CI (excluyendo correo, fechas y celular)
+        rest_no_email = re.sub(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', ' ', rest)
+        rest_no_email = re.sub(r'\b\d{2}/\d{2}/\d{4}\b', ' ', rest_no_email)
+        dni = None
+        for cand in re.findall(r'\b(\d{5,10}(?:-[A-Z0-9]{1,2}|[A-Z]{1,2})?)\b', rest_no_email, re.I):
+            cand_upper = cand.upper()
+            cand_digits = re.sub(r'\D', '', cand_upper)
+            if phone and (cand_digits == str(phone) or cand_digits == '591' + str(phone)):
+                continue
+            dni = cand_upper
+            break
 
         # Apellido paterno del pasajero
         name_parts = name.split()

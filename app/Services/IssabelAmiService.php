@@ -71,7 +71,7 @@ class IssabelAmiService
      */
     protected function shouldUseHttpsBridge(): bool
     {
-        return in_array($this->port, [443, 80, 8443], true);
+        return in_array($this->port, [443, 80, 8443, 8080], true);
     }
 
     /**
@@ -82,7 +82,7 @@ class IssabelAmiService
      */
     protected function callBridge(string $action, array $params = []): array
     {
-        if (! function_exists('curl_init')) {
+        if (!function_exists('curl_init')) {
             return [
                 'success' => false,
                 'error_type' => 'CURL_DISABLED',
@@ -126,7 +126,9 @@ class IssabelAmiService
                 CURLOPT_SSL_VERIFYPEER => false,
                 CURLOPT_SSL_VERIFYHOST => 0,
                 CURLOPT_CONNECTTIMEOUT => $this->timeout,
-                CURLOPT_TIMEOUT => max($this->timeout + 5, 15),
+                CURLOPT_TIMEOUT => $action === 'send_bulk'
+                    ? max($this->timeout + 20, 60)
+                    : max($this->timeout + 5, 15),
                 CURLOPT_FOLLOWLOCATION => true,
             ]);
 
@@ -167,7 +169,7 @@ class IssabelAmiService
         return [
             'success' => false,
             'error_type' => 'BRIDGE_CONNECTION_ERROR',
-            'message' => 'No se pudo conectar al puente HTTPS en el puerto 443: '.($lastCurlError ?: "HTTP {$lastHttpCode}"),
+            'message' => 'No se pudo conectar al puente HTTPS en el puerto 443: ' . ($lastCurlError ?: "HTTP {$lastHttpCode}"),
             'diagnostic' => "No hubo respuesta válida desde {$lastUrl} (HTTP {$lastHttpCode}). Verifica que el servidor web HTTPS de Issabel ({$this->host}:443) esté activo y que el archivo '/var/www/html/ami_bridge.php' esté subido en Issabel.",
             'http_code' => $lastHttpCode,
         ];
@@ -229,7 +231,7 @@ class IssabelAmiService
         }
 
         // 3. Verificación preliminar de funciones PHP requeridas para socket directo (puerto 5038)
-        if (! function_exists('stream_socket_client')) {
+        if (!function_exists('stream_socket_client')) {
             return [
                 'success' => false,
                 'message' => 'Función stream_socket_client() no disponible',
@@ -247,12 +249,12 @@ class IssabelAmiService
             $banner = $this->readBanner($socket);
 
             // Validar que el puerto realmente haya respondido con el protocolo Asterisk Call Manager
-            if ($banner === '' || ! str_contains(strtolower($banner), 'asterisk')) {
+            if ($banner === '' || !str_contains(strtolower($banner), 'asterisk')) {
                 return [
                     'success' => false,
                     'message' => "El puerto {$this->port} no devolvió el saludo de Asterisk AMI.",
                     'error_type' => 'INVALID_AMI_BANNER',
-                    'diagnostic' => "El servidor {$this->host}:{$this->port} abrió el socket pero no es Asterisk AMI (respuesta recibida: '".($banner ?: 'vacía / protocolo SSL')."'). Si estás usando el puerto 443 porque tu hosting bloquea el 5038, asegúrate de subir 'public/issabel/ami_bridge.php' a '/var/www/html/ami_bridge.php' en tu servidor Issabel.",
+                    'diagnostic' => "El servidor {$this->host}:{$this->port} abrió el socket pero no es Asterisk AMI (respuesta recibida: '" . ($banner ?: 'vacía / protocolo SSL') . "'). Si estás usando el puerto 443 porque tu hosting bloquea el 5038, asegúrate de subir 'public/issabel/ami_bridge.php' a '/var/www/html/ami_bridge.php' en tu servidor Issabel.",
                     'banner' => $banner ?: null,
                     'host' => $this->host,
                     'port' => $this->port,
@@ -260,12 +262,12 @@ class IssabelAmiService
             }
 
             $loginResponse = $this->login($socket);
-            if (! ($loginResponse['success'] ?? false)) {
+            if (!($loginResponse['success'] ?? false)) {
                 $errMsg = $loginResponse['message'] ?? 'Credenciales rechazadas por Asterisk';
 
                 return [
                     'success' => false,
-                    'message' => 'Fallo de autenticación: '.$errMsg,
+                    'message' => 'Fallo de autenticación: ' . $errMsg,
                     'error_type' => 'AUTH_FAILED',
                     'diagnostic' => "Asterisk rechazó la autenticación del usuario AMI '{$this->username}'. Verifica: 1) Que el usuario y secreto coincidan con /etc/asterisk/manager_custom.conf. 2) Que en manager_custom.conf tengas permit=127.0.0.1/255.255.255.0 y permit=216.246.47.120/255.255.255.255 (IP de tu hosting).",
                     'banner' => $banner,
@@ -326,7 +328,7 @@ class IssabelAmiService
 
             return [
                 'success' => false,
-                'message' => 'Error al conectar con Issabel: '.$msg,
+                'message' => 'Error al conectar con Issabel: ' . $msg,
                 'error_type' => $errorType,
                 'diagnostic' => $diagnostic,
                 'banner' => null,
@@ -350,7 +352,7 @@ class IssabelAmiService
         if ($this->shouldUseHttpsBridge()) {
             $bridgeRes = $this->callBridge('extensions');
             if (($bridgeRes['success'] ?? false) && isset($bridgeRes['extensions']) && is_array($bridgeRes['extensions'])) {
-                return $bridgeRes['extensions'];
+                return $this->normalizeExtensionsPayload($bridgeRes['extensions']);
             }
 
             Log::warning('IssabelAmi (Bridge 443): Error obteniendo extensiones', [
@@ -368,12 +370,12 @@ class IssabelAmiService
             $this->readBanner($socket);
 
             $login = $this->login($socket);
-            if (! ($login['success'] ?? false)) {
-                throw new Exception('No se pudo autenticar en Asterisk: '.($login['message'] ?? 'Error desconocido'));
+            if (!($login['success'] ?? false)) {
+                throw new Exception('No se pudo autenticar en Asterisk: ' . ($login['message'] ?? 'Error desconocido'));
             }
 
             // Ejecutamos la acción SIPpeers
-            $actionId = 'peers_'.uniqid();
+            $actionId = 'peers_' . uniqid();
             $this->write($socket, [
                 'Action' => 'SIPpeers',
                 'ActionID' => $actionId,
@@ -381,7 +383,7 @@ class IssabelAmiService
 
             // Leer eventos hasta PeerlistComplete
             $startTime = time();
-            while (! feof($socket) && (time() - $startTime) < $this->timeout) {
+            while (!feof($socket) && (time() - $startTime) < $this->timeout) {
                 $block = $this->readBlock($socket);
                 if (empty($block)) {
                     continue;
@@ -393,15 +395,17 @@ class IssabelAmiService
                 }
 
                 if ($event === 'PeerEntry') {
-                    $rawName = $block['ObjectName'] ?? '';
-                    // Filtrar sólo nombres numéricos o extensiones válidas
-                    if (! empty($rawName)) {
+                    $rawName = trim((string) ($block['ObjectName'] ?? ''));
+                    // Filtrar solo extensiones numéricas de usuarios (excluye troncales como goip / chip 2)
+                    if ($rawName !== '' && ctype_digit($rawName)) {
                         $status = $block['Status'] ?? 'UNKNOWN';
                         $ip = $block['IPaddress'] ?? '-';
                         $isOnline = str_contains(strtoupper($status), 'OK');
+                        $inlineDesc = $this->cleanCallerIdName((string) ($block['Description'] ?? ''), $rawName);
 
                         $extensions[] = [
                             'extension' => $rawName,
+                            'name' => $inlineDesc,
                             'ip' => $ip === '-none-' ? '-' : $ip,
                             'status' => $status,
                             'online' => $isOnline,
@@ -410,16 +414,34 @@ class IssabelAmiService
                 }
             }
 
+            // Resolver nombres de usuario y carnet (CI) asociados a cada extensión vía AMI
+            $resolvedProfiles = $this->loadExtensionProfiles($socket, array_column($extensions, 'extension'));
+            foreach ($extensions as &$item) {
+                $extNum = $item['extension'];
+                $profile = $resolvedProfiles[$extNum] ?? ['name' => '', 'ci' => ''];
+                $displayName = $profile['name'] !== '' ? $profile['name'] : ($item['name'] ?? '');
+                $item['name'] = $displayName !== '' ? $displayName : "Usuario Ext. {$extNum}";
+                $item['ci'] = $profile['ci'] !== '' ? $profile['ci'] : (strlen($extNum) >= 5 ? $extNum : '');
+                $item['has_name'] = $displayName !== '';
+            }
+            unset($item);
+
             $this->logoff($socket);
 
-            // Ordenar por número de extensión
-            usort($extensions, fn ($a, $b) => strnatcmp($a['extension'], $b['extension']));
+            // Ordenar priorizando activos y alfabéticamente por nombre de usuario
+            usort($extensions, function ($a, $b) {
+                if ($a['online'] !== $b['online']) {
+                    return $a['online'] ? -1 : 1;
+                }
+
+                return strnatcasecmp($a['name'], $b['name']);
+            });
 
             return $extensions;
         } catch (Exception $e) {
             $bridgeRes = $this->callBridge('extensions');
             if (($bridgeRes['success'] ?? false) && isset($bridgeRes['extensions']) && is_array($bridgeRes['extensions'])) {
-                return $bridgeRes['extensions'];
+                return $this->normalizeExtensionsPayload($bridgeRes['extensions']);
             }
 
             Log::warning('IssabelAmi: Error obteniendo extensiones', [
@@ -450,17 +472,7 @@ class IssabelAmiService
         ?string $fromExtension = null
     ): array {
         if ($this->shouldUseHttpsBridge()) {
-            $bridgeRes = $this->callBridge('send_message', [
-                'to_extension' => $toExtension,
-                'message' => $message,
-                'image_url' => $imageUrl,
-                'from_extension' => $fromExtension ?: $this->sourceExtension,
-            ]);
-
-            return [
-                'success' => (bool) ($bridgeRes['success'] ?? false),
-                'message' => (string) ($bridgeRes['message'] ?? 'Error enviando mensaje por puente HTTPS 443'),
-            ];
+            return $this->sendMessageViaBridge($toExtension, $message, $imageUrl, $fromExtension);
         }
 
         $socket = null;
@@ -469,8 +481,8 @@ class IssabelAmiService
             $this->readBanner($socket);
 
             $login = $this->login($socket);
-            if (! ($login['success'] ?? false)) {
-                throw new Exception('Fallo de autenticación: '.($login['message'] ?? 'Credenciales no válidas'));
+            if (!($login['success'] ?? false)) {
+                throw new Exception('Fallo de autenticación: ' . ($login['message'] ?? 'Credenciales no válidas'));
             }
 
             $result = $this->dispatchMessage($socket, $toExtension, $message, $imageUrl, $fromExtension);
@@ -479,20 +491,55 @@ class IssabelAmiService
 
             return $result;
         } catch (Exception $e) {
+            // Fallback automático al Puente HTTPS (Puerto 443) si el socket TCP directo falla o está bloqueado
+            $bridgeRes = $this->sendMessageViaBridge($toExtension, $message, $imageUrl, $fromExtension);
+            if ($bridgeRes['success'] || !empty($bridgeRes['bridge_reached'])) {
+                return [
+                    'success' => $bridgeRes['success'],
+                    'message' => $bridgeRes['message'],
+                ];
+            }
+
             Log::error('IssabelAmi: Error al enviar mensaje', [
                 'to' => $toExtension,
                 'error' => $e->getMessage(),
+                'bridge_error' => $bridgeRes['message'] ?? null,
             ]);
 
             return [
                 'success' => false,
-                'message' => 'Error enviando mensaje: '.$e->getMessage(),
+                'message' => 'Error enviando mensaje: ' . $e->getMessage(),
             ];
         } finally {
             if (is_resource($socket)) {
                 @fclose($socket);
             }
         }
+    }
+
+    /**
+     * Despacha un mensaje individual mediante el puente HTTPS (ami_bridge.php).
+     *
+     * @return array{success: bool, message: string, bridge_reached?: bool}
+     */
+    protected function sendMessageViaBridge(
+        string $toExtension,
+        string $message,
+        ?string $imageUrl = null,
+        ?string $fromExtension = null
+    ): array {
+        $bridgeRes = $this->callBridge('send_message', [
+            'to_extension' => $toExtension,
+            'message' => $message,
+            'image_url' => $imageUrl,
+            'from_extension' => $fromExtension ?: $this->sourceExtension,
+        ]);
+
+        return [
+            'success' => (bool) ($bridgeRes['success'] ?? false),
+            'message' => (string) ($bridgeRes['message'] ?? 'Error enviando mensaje por puente HTTPS 443'),
+            'bridge_reached' => (int) ($bridgeRes['http_code'] ?? 0) === 200,
+        ];
     }
 
     /**
@@ -513,38 +560,7 @@ class IssabelAmiService
         array $mediaMeta = []
     ): array {
         if ($this->shouldUseHttpsBridge()) {
-            $bridgeRes = $this->callBridge('send_bulk', [
-                'extensions' => array_values($toExtensions),
-                'message' => $message,
-                'image_url' => $imageUrl,
-                'from_extension' => $fromExtension ?: $this->sourceExtension,
-                'media_meta' => $mediaMeta,
-            ]);
-
-            if (($bridgeRes['success'] ?? false) && isset($bridgeRes['details']) && is_array($bridgeRes['details'])) {
-                return [
-                    'total' => (int) ($bridgeRes['total'] ?? count($toExtensions)),
-                    'sent' => (int) ($bridgeRes['sent'] ?? 0),
-                    'failed' => (int) ($bridgeRes['failed'] ?? 0),
-                    'details' => $bridgeRes['details'],
-                ];
-            }
-
-            $errMsg = (string) ($bridgeRes['message'] ?? 'Error al despachar mediante puente HTTPS 443');
-            $details = [];
-            foreach ($toExtensions as $ext) {
-                $ext = trim((string) $ext);
-                if ($ext !== '') {
-                    $details[$ext] = ['success' => false, 'message' => $errMsg];
-                }
-            }
-
-            return [
-                'total' => count($details),
-                'sent' => 0,
-                'failed' => count($details),
-                'details' => $details,
-            ];
+            return $this->sendBulkViaBridge($toExtensions, $message, $imageUrl, $fromExtension, $mediaMeta);
         }
 
         $socket = null;
@@ -558,8 +574,8 @@ class IssabelAmiService
             $this->readBanner($socket);
 
             $login = $this->login($socket);
-            if (! ($login['success'] ?? false)) {
-                throw new Exception('Autenticación fallida con Issabel PBX: '.($login['message'] ?? ''));
+            if (!($login['success'] ?? false)) {
+                throw new Exception('Autenticación fallida con Issabel PBX: ' . ($login['message'] ?? ''));
             }
 
             foreach ($toExtensions as $ext) {
@@ -583,10 +599,20 @@ class IssabelAmiService
 
             $this->logoff($socket);
         } catch (Exception $e) {
+            // Fallback automático al Puente HTTPS (Puerto 443) si falló la conexión TCP directa antes de enviar
+            if ($sent === 0 && empty($details)) {
+                $bridgeFallback = $this->sendBulkViaBridge($toExtensions, $message, $imageUrl, $fromExtension, $mediaMeta, true);
+                if (!empty($bridgeFallback['bridge_reached'])) {
+                    unset($bridgeFallback['bridge_reached']);
+
+                    return $bridgeFallback;
+                }
+            }
+
             Log::error('IssabelAmi: Error en envío masivo', ['error' => $e->getMessage()]);
             // Completar destinatarios no procesados como fallidos
             foreach ($toExtensions as $ext) {
-                if (! isset($details[$ext])) {
+                if (!isset($details[$ext])) {
                     $details[$ext] = ['success' => false, 'message' => $e->getMessage()];
                     $failed++;
                 }
@@ -603,6 +629,69 @@ class IssabelAmiService
             'failed' => $failed,
             'details' => $details,
         ];
+    }
+
+    /**
+     * Despacha un comunicado masivo a través del puente HTTPS (ami_bridge.php).
+     *
+     * @param  array<string>  $toExtensions
+     * @param  array{size?: int|null, mime?: string|null, name?: string|null, rcs_xml?: string|null}  $mediaMeta
+     * @return array{total: int, sent: int, failed: int, details: array<string, array{success: bool, message: string}>, bridge_reached?: bool}
+     */
+    protected function sendBulkViaBridge(
+        array $toExtensions,
+        string $message,
+        ?string $imageUrl = null,
+        ?string $fromExtension = null,
+        array $mediaMeta = [],
+        bool $includeBridgeMeta = false
+    ): array {
+        $bridgeRes = $this->callBridge('send_bulk', [
+            'extensions' => array_values($toExtensions),
+            'message' => $message,
+            'image_url' => $imageUrl,
+            'from_extension' => $fromExtension ?: $this->sourceExtension,
+            'media_meta' => $mediaMeta,
+        ]);
+
+        $bridgeReached = (int) ($bridgeRes['http_code'] ?? 0) === 200;
+
+        if (($bridgeRes['success'] ?? false) && isset($bridgeRes['details']) && is_array($bridgeRes['details'])) {
+            $result = [
+                'total' => (int) ($bridgeRes['total'] ?? count($toExtensions)),
+                'sent' => (int) ($bridgeRes['sent'] ?? 0),
+                'failed' => (int) ($bridgeRes['failed'] ?? 0),
+                'details' => $bridgeRes['details'],
+            ];
+
+            if ($includeBridgeMeta) {
+                $result['bridge_reached'] = true;
+            }
+
+            return $result;
+        }
+
+        $errMsg = (string) ($bridgeRes['message'] ?? 'Error al despachar mediante puente HTTPS 443');
+        $details = [];
+        foreach ($toExtensions as $ext) {
+            $ext = trim((string) $ext);
+            if ($ext !== '') {
+                $details[$ext] = ['success' => false, 'message' => $errMsg];
+            }
+        }
+
+        $result = [
+            'total' => count($details),
+            'sent' => 0,
+            'failed' => count($details),
+            'details' => $details,
+        ];
+
+        if ($includeBridgeMeta) {
+            $result['bridge_reached'] = $bridgeReached;
+        }
+
+        return $result;
     }
 
     /**
@@ -635,8 +724,8 @@ class IssabelAmiService
         $lastError = null;
 
         // 1. Enviar el mensaje de texto principal (si contiene texto)
-        if (! empty($textMessage)) {
-            $actionId = 'msg_txt_'.uniqid();
+        if (!empty($textMessage)) {
+            $actionId = 'msg_txt_' . uniqid();
             $this->write($socket, [
                 'Action' => 'MessageSend',
                 'To' => $destination,
@@ -654,13 +743,13 @@ class IssabelAmiService
         }
 
         // 2. Enviar la imagen como mensaje nativo GSMA RCS XML compatible con Linphone
-        if (! empty($imageUrl)) {
-            if (! empty($textMessage)) {
+        if (!empty($imageUrl)) {
+            if (!empty($textMessage)) {
                 usleep(800000); // 800ms para permitir que el softphone complete la transacción SIP
             }
 
             // Usar el XML oficial devuelto por hft.php o generarlo según norma GSMA RCS
-            if (! empty($mediaMeta['rcs_xml'])) {
+            if (!empty($mediaMeta['rcs_xml'])) {
                 $rcsXml = $mediaMeta['rcs_xml'];
             } else {
                 $fileName = $mediaMeta['name'] ?? basename(parse_url($imageUrl, PHP_URL_PATH) ?: 'imagen.png');
@@ -668,18 +757,18 @@ class IssabelAmiService
                 $mimeType = $mediaMeta['mime'] ?? 'image/png';
                 $until = date('Y-m-d\TH:i:s\Z', time() + (30 * 86400));
 
-                $rcsXml = '<?xml version="1.0" encoding="UTF-8"?>'."\n".
-                    '<file xmlns="urn:gsma:params:xml:ns:rcs:rcs:fthttp">'."\n".
-                    '  <file-info type="file">'."\n".
-                    '    <file-size>'.(int) $fileSize.'</file-size>'."\n".
-                    '    <file-name>'.htmlspecialchars($fileName, ENT_XML1, 'UTF-8').'</file-name>'."\n".
-                    '    <content-type>'.htmlspecialchars($mimeType, ENT_XML1, 'UTF-8').'</content-type>'."\n".
-                    '    <data url="'.htmlspecialchars($imageUrl, ENT_XML1, 'UTF-8').'" until="'.$until.'"/>'."\n".
-                    '  </file-info>'."\n".
+                $rcsXml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" .
+                    '<file xmlns="urn:gsma:params:xml:ns:rcs:rcs:fthttp">' . "\n" .
+                    '  <file-info type="file">' . "\n" .
+                    '    <file-size>' . (int) $fileSize . '</file-size>' . "\n" .
+                    '    <file-name>' . htmlspecialchars($fileName, ENT_XML1, 'UTF-8') . '</file-name>' . "\n" .
+                    '    <content-type>' . htmlspecialchars($mimeType, ENT_XML1, 'UTF-8') . '</content-type>' . "\n" .
+                    '    <data url="' . htmlspecialchars($imageUrl, ENT_XML1, 'UTF-8') . '" until="' . $until . '"/>' . "\n" .
+                    '  </file-info>' . "\n" .
                     '</file>';
             }
 
-            $actionIdImg = 'msg_img_'.uniqid();
+            $actionIdImg = 'msg_img_' . uniqid();
             $this->write($socket, [
                 'Action' => 'MessageSend',
                 'To' => $destination,
@@ -711,6 +800,187 @@ class IssabelAmiService
     }
 
     /**
+     * Limpia un valor CallerID de Asterisk (ej. '"Juan Perez" <520>') para devolver solo el nombre.
+     */
+    protected function cleanCallerIdName(string $rawCallerId, string $ext): string
+    {
+        $name = preg_replace('/<[^>]*>/', '', $rawCallerId);
+        $name = trim((string) $name, " \t\n\r\0\x0B\"'");
+        $name = trim((string) preg_replace('/\s+/', ' ', $name));
+
+        if ($name === '' || strcasecmp($name, 'device') === 0 || $name === $ext) {
+            return '';
+        }
+
+        return $name;
+    }
+
+    /**
+     * Extrae un número de carnet (CI) boliviano desde un campo de Asterisk.
+     */
+    protected function extractCiFromField(string $text, string $ext = ''): string
+    {
+        $clean = trim($text);
+        if ($clean === '') {
+            return '';
+        }
+
+        $withoutAngle = trim((string) preg_replace('/<[^>]*>/', ' ', $clean));
+        if (preg_match_all('/\b(\d{5,10}(?:-[A-Z0-9]{1,2}|[A-Z]{1,2})?)\b/iu', $withoutAngle, $matches)) {
+            foreach ($matches[1] as $cand) {
+                $upper = strtoupper(trim($cand));
+                if ($ext !== '' && $upper === $ext && strlen($ext) <= 4) {
+                    continue;
+                }
+
+                return $upper;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Normaliza la lista de extensiones recibidas (filtra troncales no numéricas y asegura campos name y ci).
+     *
+     * @param  array<int, array<string, mixed>>  $rawExtensions
+     * @return array<int, array{extension: string, name: string, ci: string, has_name: bool, ip: string, status: string, online: bool}>
+     */
+    protected function normalizeExtensionsPayload(array $rawExtensions): array
+    {
+        $normalized = [];
+        foreach ($rawExtensions as $item) {
+            $ext = trim((string) ($item['extension'] ?? ''));
+            if ($ext === '' || !ctype_digit($ext)) {
+                continue;
+            }
+            $rawName = trim((string) ($item['name'] ?? ''));
+            $rawCi = strtoupper(trim((string) ($item['ci'] ?? '')));
+            if ($rawCi === '' && strlen($ext) >= 5) {
+                $rawCi = $ext;
+            }
+            $hasName = isset($item['has_name']) ? (bool) $item['has_name'] : ($rawName !== '' && !str_starts_with($rawName, 'Usuario Ext.'));
+            $normalized[] = [
+                'extension' => $ext,
+                'name' => $rawName !== '' ? $rawName : "Usuario Ext. {$ext}",
+                'ci' => $rawCi,
+                'has_name' => $hasName,
+                'ip' => (string) ($item['ip'] ?? '-'),
+                'status' => (string) ($item['status'] ?? 'UNKNOWN'),
+                'online' => !empty($item['online']),
+            ];
+        }
+
+        usort($normalized, function ($a, $b) {
+            if ($a['online'] !== $b['online']) {
+                return $a['online'] ? -1 : 1;
+            }
+
+            return strnatcasecmp($a['name'], $b['name']);
+        });
+
+        return $normalized;
+    }
+
+    /**
+     * Resuelve los nombres de usuarios y carnets (CI) asociados a las extensiones vía AMI.
+     *
+     * @param  resource  $socket
+     * @param  array<int, string>  $extList
+     * @return array<string, array{name: string, ci: string}>
+     */
+    protected function loadExtensionProfiles($socket, array $extList): array
+    {
+        $profiles = [];
+
+        $setField = function (string $ext, string $field, string $val) use (&$profiles): void {
+            if ($val === '') {
+                return;
+            }
+            if (!isset($profiles[$ext])) {
+                $profiles[$ext] = ['name' => '', 'ci' => ''];
+            }
+            if ($profiles[$ext][$field] === '') {
+                $profiles[$ext][$field] = $val;
+            }
+        };
+
+        $actionId = 'cfg_' . uniqid();
+        $this->write($socket, [
+            'Action' => 'GetConfig',
+            'Filename' => 'sip_additional.conf',
+            'ActionID' => $actionId,
+        ]);
+
+        $resp = $this->readResponse($socket, $actionId);
+        if (strtolower($resp['Response'] ?? '') === 'success') {
+            $categories = [];
+            foreach ($resp as $k => $v) {
+                if (preg_match('/^Category-(\d+)$/i', $k, $m)) {
+                    $categories[$m[1]] = trim($v);
+                }
+            }
+            foreach ($resp as $k => $v) {
+                if (preg_match('/^Line-(\d+)-\d+$/i', $k, $m)) {
+                    $ext = $categories[$m[1]] ?? null;
+                    if ($ext === null || !str_contains($v, '=')) {
+                        continue;
+                    }
+                    [$key, $val] = explode('=', $v, 2);
+                    $key = strtolower(trim($key));
+                    $val = trim($val);
+
+                    if ($key === 'callerid') {
+                        $setField($ext, 'name', $this->cleanCallerIdName($val, $ext));
+                        $setField($ext, 'ci', $this->extractCiFromField($val, $ext));
+                    } elseif (in_array($key, ['accountcode', 'ci', 'carnet', 'dni', 'outboundcid'], true)) {
+                        $ciVal = $this->extractCiFromField($val, $ext);
+                        $setField($ext, 'ci', $ciVal !== '' ? $ciVal : strtoupper($val));
+                    } elseif ($key === 'description') {
+                        $setField($ext, 'name', $this->cleanCallerIdName($val, $ext));
+                        $setField($ext, 'ci', $this->extractCiFromField($val, $ext));
+                    } elseif ($key === 'setvar' && preg_match('/^(?:CI|CARNET|DNI|DOCUMENTO)\s*=\s*(.+)$/i', $val, $svm)) {
+                        $setField($ext, 'ci', strtoupper(trim($svm[1])));
+                    }
+                }
+            }
+        }
+
+        $missing = array_values(array_filter($extList, fn($e) => empty($profiles[$e]['name']) || empty($profiles[$e]['ci'])));
+        foreach ($missing as $ext) {
+            $peerActionId = 'peer_' . uniqid();
+            $this->write($socket, [
+                'Action' => 'SIPshowpeer',
+                'Peer' => $ext,
+                'ActionID' => $peerActionId,
+            ]);
+            $peerResp = $this->readResponse($socket, $peerActionId);
+            if (strtolower($peerResp['Response'] ?? '') === 'success') {
+                $rawCid = (string) ($peerResp['Callerid'] ?? ($peerResp['Description'] ?? ''));
+                $setField($ext, 'name', $this->cleanCallerIdName($rawCid, $ext));
+
+                $accCode = trim((string) ($peerResp['Accountcode'] ?? ''));
+                if ($accCode !== '' && strcasecmp($accCode, '<unknown>') !== 0) {
+                    $ciVal = $this->extractCiFromField($accCode, $ext);
+                    $setField($ext, 'ci', $ciVal !== '' ? $ciVal : strtoupper($accCode));
+                }
+                $setField($ext, 'ci', $this->extractCiFromField($rawCid, $ext));
+                if (!empty($peerResp['Description'])) {
+                    $setField($ext, 'ci', $this->extractCiFromField((string) $peerResp['Description'], $ext));
+                }
+            }
+        }
+
+        foreach ($extList as $ext) {
+            if (empty($profiles[$ext]['ci']) && strlen($ext) >= 5 && ctype_digit($ext)) {
+                $setField($ext, 'ci', $ext);
+            }
+        }
+
+        return $profiles;
+    }
+
+    /**
      * Abre el socket TCP con el servidor Issabel.
      *
      * @return resource
@@ -731,7 +1001,7 @@ class IssabelAmiService
             STREAM_CLIENT_CONNECT
         );
 
-        if (! $socket || ! is_resource($socket)) {
+        if (!$socket || !is_resource($socket)) {
             throw new Exception("No fue posible abrir el socket con Issabel ({$connectionString}): [{$errno}] {$errstr}");
         }
 
@@ -760,7 +1030,7 @@ class IssabelAmiService
      */
     protected function login($socket): array
     {
-        $actionId = 'login_'.uniqid();
+        $actionId = 'login_' . uniqid();
         $this->write($socket, [
             'Action' => 'Login',
             'Username' => $this->username,
@@ -826,7 +1096,7 @@ class IssabelAmiService
     {
         $startTime = time();
 
-        while (! feof($socket) && (time() - $startTime) < $this->timeout) {
+        while (!feof($socket) && (time() - $startTime) < $this->timeout) {
             $block = $this->readBlock($socket);
             if (empty($block)) {
                 continue;
@@ -851,7 +1121,7 @@ class IssabelAmiService
         $headers = [];
         $startTime = time();
 
-        while (! feof($socket) && (time() - $startTime) < $this->timeout) {
+        while (!feof($socket) && (time() - $startTime) < $this->timeout) {
             $line = fgets($socket, 4096);
             if ($line === false) {
                 break;
@@ -860,7 +1130,7 @@ class IssabelAmiService
             $line = trim($line);
             if ($line === '') {
                 // Doble salto de línea indica fin de bloque de respuesta
-                if (! empty($headers)) {
+                if (!empty($headers)) {
                     break;
                 }
 

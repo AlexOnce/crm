@@ -91,9 +91,46 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         return response()->json([
             'success' => true,
-            'user' => $request->user(),
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'is_active' => (bool) $user->is_active,
+            ],
+        ]);
+    }
+
+    /**
+     * Re-verifica la contraseña actual del usuario autenticado antes de acciones críticas (ej. emisión de avisos).
+     */
+    public function verifyPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'password' => 'required|string|max:128',
+        ]);
+
+        $user = $request->user();
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            Log::warning('Security: Verificación de contraseña fallida antes de acción crítica', [
+                'user_id' => $user?->id,
+                'email' => $user?->email,
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'La contraseña ingresada es incorrecta.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Identidad confirmada.',
         ]);
     }
 

@@ -31,6 +31,17 @@
 
       <!-- Perfil del Agente & Salida Rápida -->
       <div class="flex items-center gap-2">
+        <!-- Acceso directo a Avisos SMS (Rol Agente + Avisos SMS y Admin) -->
+        <button
+          v-if="authStore.canAccessBroadcasts"
+          @click="router.push(authStore.isAdmin ? '/admin' : '/admin?tab=broadcasts')"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 font-bold text-xs transition-colors cursor-pointer shadow-2xs"
+          :title="authStore.isAdmin ? 'Ir al Panel de Administración' : 'Ir al módulo de Avisos SMS'"
+        >
+          <Radio class="w-3.5 h-3.5 shrink-0" />
+          <span class="hidden sm:inline">{{ authStore.isAdmin ? 'Panel Admin' : 'Avisos SMS' }}</span>
+        </button>
+
         <!-- Perfil Interactivo del Agente: Al hacer clic abre perfil, tema, notificaciones y seguridad -->
         <button 
           @click="showProfileModal = true"
@@ -116,7 +127,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useChatStore } from '@/stores/useChatStore';
-import { LogOut, ChevronDown } from 'lucide-vue-next';
+import { LogOut, ChevronDown, Radio } from 'lucide-vue-next';
 import logoImg from '../../images/logo.jpg';
 import ChatSidebar from '@/components/chat/ChatSidebar.vue';
 import ChatWindow from '@/components/chat/ChatWindow.vue';

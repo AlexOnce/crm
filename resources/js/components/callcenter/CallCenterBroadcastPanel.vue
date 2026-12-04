@@ -52,23 +52,23 @@
             class="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-purple-600 hover:bg-purple-700 text-white transition-colors disabled:opacity-50 shadow-sm"
           >
             <Users :class="{ 'animate-spin': loadingExtensions }" class="w-3.5 h-3.5" />
-            <span>Refrescar Extensiones</span>
+            <span>Refrescar Usuarios</span>
           </button>
         </div>
       </div>
 
-      <!-- Métricas rápidas de extensiones -->
+      <!-- Métricas rápidas de usuarios -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Total Extensiones</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Total Usuarios</span>
           <span class="text-2xl font-bold text-slate-800 dark:text-white mt-1 block">{{ extensions.length }}</span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Extensiones Online</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Usuarios Online</span>
           <span class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">{{ onlineExtensionsCount }}</span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Ext. Seleccionadas</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Seleccionados</span>
           <span class="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1 block">{{ selectedExtensions.length }}</span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
@@ -199,15 +199,15 @@
             </div>
           </div>
 
-          <!-- Selector de Extensiones SIP -->
+          <!-- Selector de Usuarios SIP -->
           <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Extensiones Destino <span class="text-rose-500">*</span>
+                  Usuarios Destino <span class="text-rose-500">*</span>
                 </label>
                 <span class="text-xs text-slate-500">
-                  {{ selectedExtensions.length }} seleccionadas de {{ extensions.length }} disponibles
+                  {{ selectedExtensions.length }} seleccionados de {{ extensions.length }} disponibles
                 </span>
               </div>
 
@@ -218,7 +218,7 @@
                   @click="selectAllExtensions"
                   class="px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium"
                 >
-                  Todas
+                  Todos
                 </button>
                 <button
                   type="button"
@@ -237,48 +237,129 @@
               </div>
             </div>
 
-            <!-- Filtro rápido de búsqueda de extensión -->
+            <!-- Filtro desde PDF (mismo formato que Avisos SMS) por N° de Carnet (CI) -->
+            <div class="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/25 border border-purple-200/80 dark:border-purple-800/60 space-y-2">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="text-xs font-bold text-purple-900 dark:text-purple-200 flex items-center gap-1.5">
+                    <FileText class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                    <span>Filtrar destinatarios por PDF (N° de Carnet / CI)</span>
+                  </span>
+                  <p class="text-[11px] text-purple-700/80 dark:text-purple-300/80 mt-0.5">
+                    Sube el mismo PDF de manifiesto que en Avisos SMS para cruzar los carnets (CI) y seleccionar automáticamente a los usuarios registrados.
+                  </p>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input
+                    ref="pdfFilterInput"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    class="hidden"
+                    @change="handlePdfCiFilterUpload"
+                  />
+                  <button
+                    type="button"
+                    @click="$refs.pdfFilterInput.click()"
+                    :disabled="loadingPdfFilter"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-xs"
+                  >
+                    <Loader2 v-if="loadingPdfFilter" class="w-3.5 h-3.5 animate-spin" />
+                    <Upload v-else class="w-3.5 h-3.5" />
+                    <span>{{ loadingPdfFilter ? 'Procesando PDF...' : (pdfFilterState ? 'Cambiar PDF' : 'Subir PDF') }}</span>
+                  </button>
+                  <button
+                    v-if="pdfFilterState"
+                    type="button"
+                    @click="clearPdfCiFilter"
+                    class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
+                  >
+                    Quitar PDF
+                  </button>
+                </div>
+              </div>
+
+              <!-- Resumen del cruce PDF -> Usuarios Issabel -->
+              <div v-if="pdfFilterState" class="pt-2 border-t border-purple-200/70 dark:border-purple-800/50 space-y-1 text-[11px]">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                  <span class="font-semibold text-slate-700 dark:text-slate-200">
+                    {{ pdfFilterState.fileName }}
+                    <span v-if="pdfFilterState.flightNumber" class="font-mono text-purple-700 dark:text-purple-300">
+                      (Vuelo {{ pdfFilterState.flightNumber }})
+                    </span>
+                    • {{ pdfFilterState.totalCis }} CI(s) extraídos
+                  </span>
+                  <span
+                    :class="pdfFilterState.matchedCount > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'"
+                    class="font-bold"
+                  >
+                    {{ pdfFilterState.matchedCount }} usuario(s) encontrado(s) y seleccionado(s)
+                  </span>
+                </div>
+                <div v-if="pdfFilterState.missingCis.length > 0" class="text-[10px] text-slate-500 dark:text-slate-400">
+                  {{ pdfFilterState.missingCis.length }} CI(s) del PDF no coinciden con usuarios registrados en Issabel.
+                </div>
+              </div>
+            </div>
+
+            <!-- Filtro rápido de búsqueda por N° de carnet (CI) o nombre de usuario -->
             <div class="relative">
               <Search class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 v-model="extensionSearch"
                 type="text"
-                placeholder="Buscar por número de extensión o IP..."
+                placeholder="Buscar por N° de carnet (CI), nombre de usuario o extensión..."
                 class="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
               />
             </div>
 
-            <!-- Grid de Extensiones -->
-            <div v-if="filteredExtensions.length > 0" class="max-h-56 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 gap-2 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-900/50">
+            <!-- Grid de Usuarios -->
+            <div v-if="filteredExtensions.length > 0" class="max-h-64 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-900/50">
               <label
                 v-for="ext in filteredExtensions"
                 :key="ext.extension"
                 :class="selectedExtensions.includes(ext.extension)
                   ? 'border-purple-500 bg-purple-50/50 dark:bg-purple-950/30 dark:border-purple-500'
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800'"
-                class="flex items-center space-x-2.5 p-2 rounded-lg border cursor-pointer hover:border-purple-300 dark:hover:border-purple-600 transition-all select-none"
+                class="flex items-center space-x-2.5 p-2.5 rounded-lg border cursor-pointer hover:border-purple-300 dark:hover:border-purple-600 transition-all select-none"
+                :title="`${ext.name || 'Usuario Ext. ' + ext.extension}${ext.ci ? ' • CI: ' + ext.ci : ''} • Ext ${ext.extension} • ${ext.online ? 'Online' : 'Offline'}`"
               >
                 <input
                   type="checkbox"
                   :value="ext.extension"
                   v-model="selectedExtensions"
-                  class="rounded text-purple-600 focus:ring-purple-500 border-slate-300 dark:border-slate-600 w-3.5 h-3.5"
+                  class="rounded text-purple-600 focus:ring-purple-500 border-slate-300 dark:border-slate-600 w-3.5 h-3.5 shrink-0"
                 />
-                <div class="truncate flex-1">
-                  <div class="flex items-center space-x-1.5">
-                    <span class="text-xs font-bold text-slate-800 dark:text-white">Ext {{ ext.extension }}</span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
                     <span
                       :class="ext.online ? 'bg-emerald-500' : 'bg-slate-400'"
-                      class="w-1.5 h-1.5 rounded-full shrink-0"
+                      class="w-2 h-2 rounded-full shrink-0"
                       :title="ext.online ? 'Online' : 'Offline'"
                     ></span>
+                    <span class="text-xs font-bold text-slate-800 dark:text-white truncate">
+                      {{ ext.name || `Usuario Ext. ${ext.extension}` }}
+                    </span>
                   </div>
-                  <span class="text-[10px] text-slate-400 block truncate font-mono">{{ ext.ip }}</span>
+                  <div class="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono truncate">
+                    <span
+                      v-if="ext.ci"
+                      class="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold"
+                    >
+                      CI: {{ ext.ci }}
+                    </span>
+                    <span class="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 font-semibold">
+                      Ext {{ ext.extension }}
+                    </span>
+                    <span :class="ext.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 italic'">
+                      {{ ext.online ? 'Activo' : 'Inactivo' }}
+                    </span>
+                  </div>
                 </div>
               </label>
             </div>
             <div v-else class="text-center py-6 text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-              {{ loadingExtensions ? 'Consultando extensiones en Issabel...' : 'No se encontraron extensiones registradas.' }}
+              {{ loadingExtensions ? 'Consultando usuarios en Issabel...' : 'No se encontraron usuarios registrados.' }}
             </div>
           </div>
         </div>
@@ -525,14 +606,17 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 dark:bg-slate-800/50 text-slate-500 border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th class="py-2.5 px-3">Extensión</th>
+                    <th class="py-2.5 px-3">Usuario</th>
                     <th class="py-2.5 px-3">Estado</th>
                     <th class="py-2.5 px-3">Respuesta de Asterisk</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                   <tr v-for="r in selectedBroadcast.recipients" :key="r.id">
-                    <td class="py-2.5 px-3 font-bold font-mono">Ext {{ r.extension }}</td>
+                    <td class="py-2.5 px-3">
+                      <div class="font-bold text-slate-800 dark:text-white">{{ r.extension_name || `Usuario Ext. ${r.extension}` }}</div>
+                      <div class="text-[10px] font-mono text-slate-400">Ext {{ r.extension }}</div>
+                    </td>
                     <td class="py-2.5 px-3">
                       <span
                         :class="r.status === 'sent'
@@ -545,7 +629,7 @@
                         <span>{{ r.status === 'sent' ? 'Entregado' : 'Fallido' }}</span>
                       </span>
                     </td>
-                    <td class="py-2.5 px-3 text-slate-500 text-[11px] truncate max-w-xs">
+                    <td class="py-2.5 px-3 text-slate-500 text-[11px] break-words whitespace-normal max-w-sm">
                       {{ r.response_message || '-' }}
                     </td>
                   </tr>
@@ -575,7 +659,7 @@ import api from '@/api/client';
 import Swal from 'sweetalert2';
 import {
   Headphones, Users, Send, Upload, RefreshCw, Eye, Search,
-  Trash2, ExternalLink, Loader2, Check, X, RotateCcw
+  Trash2, ExternalLink, Loader2, Check, X, RotateCcw, FileText
 } from 'lucide-vue-next';
 
 // 1. Estado del Servidor Issabel
@@ -592,11 +676,13 @@ const serverStatus = ref({
 });
 const loadingStatus = ref(false);
 
-// 2. Extensiones
+// 2. Extensiones / Usuarios
 const extensions = ref([]);
 const loadingExtensions = ref(false);
 const selectedExtensions = ref([]);
 const extensionSearch = ref('');
+const loadingPdfFilter = ref(false);
+const pdfFilterState = ref(null);
 
 // 3. Formulario
 const form = ref({
@@ -633,22 +719,32 @@ const pagination = ref({
 // Plantillas Rápidas
 const quickTemplates = [
   {
-    label: '🚨 Aviso Urgente',
+    label: 'Aviso Urgente',
     title: 'Aviso Urgente Call Center',
     message: 'ATENCIÓN AGENTES: Comunicado de carácter urgente para todo el personal de guardia en call center.',
   },
   {
-    label: '✈️ Vuelo Demorado',
+    label: 'Vuelo Demorado',
     title: 'Alerta Operativa: Vuelo Demorado',
     message: 'Estimados agentes, el vuelo programado para hoy presenta una demora de itinerario. Por favor priorizar la atención de pasajeros afectados.',
   },
   {
-    label: '📢 Reunión Operativa',
+    label: 'Reunión Operativa',
     title: 'Convocatoria: Reunión Operativa',
     message: 'Se solicita la presencia de todos los operadores en la sala de coordinación a las 15:00 horas.',
   },
   {
-    label: '🔄 Cambio de Turno',
+    label: 'Promoción TAMep',
+    title: 'Promoción Especial TAMep',
+    message: 'Aprovecha nuestras tarifas promocionales en vuelos nacionales. Consulta destinos y disponibilidad en tamep.bo o por nuestros canales oficiales.',
+  },
+  {
+    label: 'Notificación General',
+    title: 'Notificación Importante TAMep',
+    message: 'Estimado usuario, le comunicamos una actualización importante respecto a su servicio con TAMep. Ante cualquier consulta estamos a su disposición.',
+  },
+  {
+    label: 'Cambio de Turno',
     title: 'Novedades de Cambio de Turno',
     message: 'Recordatorio para el pase de guardia: verificar bandejas de pendientes y registrar las novedades antes de cerrar sesión.',
   },
@@ -659,22 +755,135 @@ const onlineExtensionsCount = computed(() => {
   return extensions.value.filter(e => e.online).length;
 });
 
+function normalizeCi(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 const filteredExtensions = computed(() => {
   const q = extensionSearch.value.trim().toLowerCase();
-  if (!q) return extensions.value;
-  return extensions.value.filter(e =>
-    e.extension.toLowerCase().includes(q) ||
-    e.ip.toLowerCase().includes(q)
+  const qNorm = normalizeCi(q);
+  let list = extensions.value;
+
+  if (pdfFilterState.value?.matchedExtensionsSet) {
+    list = list.filter(e => pdfFilterState.value.matchedExtensionsSet.has(e.extension));
+  }
+
+  if (!q) return list;
+
+  return list.filter(e =>
+    (e.ci || '').toLowerCase().includes(q) ||
+    (qNorm && normalizeCi(e.ci).includes(qNorm)) ||
+    (e.name || '').toLowerCase().includes(q) ||
+    (e.extension || '').toLowerCase().includes(q)
   );
 });
 
-// Métodos de Selección
+async function handlePdfCiFilterUpload(event) {
+  const file = event.target.files?.[0];
+  if (event.target) {
+    event.target.value = '';
+  }
+  if (!file) return;
+
+  loadingPdfFilter.value = true;
+  const formData = new FormData();
+  formData.append('pdf_file', file);
+
+  try {
+    const res = await api.post('/admin/broadcasts/import-pdf', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    const manifest = res.data?.manifest;
+    const passengers = Array.isArray(manifest?.passengers) ? manifest.passengers : [];
+    const pdfCis = [];
+    const seenCi = new Set();
+
+    for (const pax of passengers) {
+      const rawCi = String(pax.dni || '').trim().toUpperCase();
+      const normCi = normalizeCi(rawCi);
+      if (normCi.length >= 4 && !seenCi.has(normCi)) {
+        seenCi.add(normCi);
+        pdfCis.push({ raw: rawCi, norm: normCi, name: (pax.passenger_name || '').toLowerCase() });
+      }
+    }
+
+    if (pdfCis.length === 0) {
+      Swal.fire('Sin carnets detectados', 'El PDF cargado no contiene números de carnet (CI) reconocibles.', 'warning');
+      return;
+    }
+
+    const matchedExtensions = [];
+    const matchedCiNorms = new Set();
+
+    for (const ext of extensions.value) {
+      const extCiNorm = normalizeCi(ext.ci);
+      const extNumNorm = normalizeCi(ext.extension);
+      const extNameNorm = normalizeCi(ext.name);
+
+      let matched = false;
+      for (const item of pdfCis) {
+        if (
+          (extCiNorm && (extCiNorm === item.norm || extCiNorm.includes(item.norm))) ||
+          (extNumNorm.length >= 5 && extNumNorm === item.norm) ||
+          (extNameNorm && extNameNorm.includes(item.norm))
+        ) {
+          matched = true;
+          matchedCiNorms.add(item.norm);
+          break;
+        }
+      }
+
+      if (matched) {
+        matchedExtensions.push(ext.extension);
+      }
+    }
+
+    const missingCis = pdfCis.filter(item => !matchedCiNorms.has(item.norm)).map(item => item.raw);
+
+    pdfFilterState.value = {
+      fileName: file.name,
+      flightNumber: manifest?.flight_number || '',
+      totalCis: pdfCis.length,
+      matchedCount: matchedExtensions.length,
+      missingCis,
+      matchedExtensionsSet: matchedExtensions.length > 0 ? new Set(matchedExtensions) : null,
+    };
+
+    selectedExtensions.value = matchedExtensions;
+
+    Swal.fire({
+      icon: matchedExtensions.length > 0 ? 'success' : 'info',
+      title: matchedExtensions.length > 0 ? 'Usuarios filtrados por CI' : 'Sin coincidencias en Issabel',
+      text: matchedExtensions.length > 0
+        ? `Se encontraron y seleccionaron ${matchedExtensions.length} usuario(s) registrados que coinciden con los ${pdfCis.length} carnets (CI) del PDF.`
+        : `Se extrajeron ${pdfCis.length} carnets (CI) del PDF, pero ninguno coincide con los carnets registrados actualmente en Issabel.`,
+      confirmButtonColor: '#7c3aed',
+    });
+  } catch (err) {
+    Swal.fire({
+      icon: 'error',
+      title: 'Error procesando PDF',
+      text: err.response?.data?.message || 'No se pudo leer el archivo PDF.',
+      confirmButtonColor: '#7c3aed',
+    });
+  } finally {
+    loadingPdfFilter.value = false;
+  }
+}
+
+function clearPdfCiFilter() {
+  pdfFilterState.value = null;
+  selectOnlineExtensions();
+}
+
+// Métodos de Selección (respetan el filtro por PDF o búsqueda por CI/nombre si está activo)
 function selectAllExtensions() {
-  selectedExtensions.value = extensions.value.map(e => e.extension);
+  selectedExtensions.value = filteredExtensions.value.map(e => e.extension);
 }
 
 function selectOnlineExtensions() {
-  selectedExtensions.value = extensions.value.filter(e => e.online).map(e => e.extension);
+  selectedExtensions.value = filteredExtensions.value.filter(e => e.online).map(e => e.extension);
 }
 
 function clearSelectedExtensions() {
@@ -891,25 +1100,46 @@ async function submitBroadcast() {
   }
 
   const result = await Swal.fire({
-    title: '¿Emitir Comunicado?',
-    text: `Se enviará el mensaje SIP a ${selectedExtensions.value.length} extensión(es) activa(s) desde la Extensión ${form.value.source_extension}.`,
+    title: 'Confirmar identidad para emitir',
+    text: `Se enviará el comunicado a ${selectedExtensions.value.length} usuario(s) desde la Extensión ${form.value.source_extension}. Ingresa tu contraseña para autorizar el envío.`,
     icon: 'question',
+    input: 'password',
+    inputPlaceholder: 'Ingresa tu contraseña actual',
+    inputAttributes: {
+      autocomplete: 'current-password',
+      autocapitalize: 'off',
+      autocorrect: 'off',
+    },
+    inputValidator: (value) => {
+      if (!value || !value.trim()) {
+        return 'Debes ingresar tu contraseña para autorizar el envío.';
+      }
+      return null;
+    },
     showCancelButton: true,
     confirmButtonColor: '#7c3aed',
     cancelButtonColor: '#64748b',
-    confirmButtonText: `Sí, emitir a ${selectedExtensions.value.length} extensiones`,
+    confirmButtonText: `Autorizar y emitir (${selectedExtensions.value.length})`,
     cancelButtonText: 'Cancelar',
     reverseButtons: true,
   });
 
-  if (!result.isConfirmed) return;
+  if (!result.isConfirmed || !result.value) return;
 
   sending.value = true;
   try {
+    const extensionNamesMap = {};
+    for (const extItem of extensions.value) {
+      if (selectedExtensions.value.includes(extItem.extension)) {
+        extensionNamesMap[extItem.extension] = extItem.name || `Usuario Ext. ${extItem.extension}`;
+      }
+    }
+
     const res = await api.post('/admin/callcenter/send', {
       title: form.value.title.trim(),
       message: form.value.message.trim(),
       extensions: selectedExtensions.value,
+      extension_names: extensionNamesMap,
       source_extension: form.value.source_extension,
       image_url: form.value.image_url || null,
       image_path: form.value.image_path || null,
@@ -917,15 +1147,37 @@ async function submitBroadcast() {
       image_mime: form.value.image_mime || null,
       image_name: form.value.image_name || null,
       rcs_xml: form.value.rcs_xml || null,
+      confirm_password: result.value,
     });
 
     if (res.data?.success) {
-      await Swal.fire({
-        icon: 'success',
-        title: '¡Comunicado Emitido!',
-        text: res.data.message,
-        confirmButtonColor: '#7c3aed',
-      });
+      const broadcast = res.data.broadcast || {};
+      const sentCount = Number(broadcast.sent_count || 0);
+      const failedCount = Number(broadcast.failed_count || 0);
+      const firstError = broadcast.recipients?.find(r => r.status === 'failed')?.response_message || '';
+
+      if (sentCount === 0 && failedCount > 0) {
+        await Swal.fire({
+          icon: 'error',
+          title: 'No se pudo entregar el comunicado',
+          text: firstError ? `${res.data.message} Motivo: ${firstError}` : res.data.message,
+          confirmButtonColor: '#7c3aed',
+        });
+      } else if (failedCount > 0) {
+        await Swal.fire({
+          icon: 'warning',
+          title: 'Comunicado entregado parcialmente',
+          text: res.data.message,
+          confirmButtonColor: '#7c3aed',
+        });
+      } else {
+        await Swal.fire({
+          icon: 'success',
+          title: '¡Comunicado Emitido!',
+          text: res.data.message,
+          confirmButtonColor: '#7c3aed',
+        });
+      }
 
       // Limpiar formulario excepto remitente
       if (form.value.local_preview) {

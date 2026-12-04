@@ -18,6 +18,7 @@ use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
 class MassBroadcastController extends Controller
@@ -37,40 +38,56 @@ class MassBroadcastController extends Controller
             'manual_phones' => 'nullable|string', // lista separada por comas o saltos de línea con o sin apellido
             'manual_passengers' => 'nullable|array',
             'manifest_passengers' => 'nullable|array',
+            'only_manifest' => 'nullable|boolean',
+            'ci_filter' => 'nullable|string|max:2000',
             'message' => 'nullable|string|max:1000',
             'channel' => 'nullable|in:sms,whatsapp,hybrid',
             'goip_line' => 'nullable|string|in:all,both,1,2',
         ]);
 
-        $query = Lead::query();
+        $onlyManifest = ! empty($validated['only_manifest']);
+        $ciTokens = $this->parseCiFilterTokens($validated['ci_filter'] ?? null);
 
-        // 1. Filtrar pasajeros en base de datos
-        if (! empty($validated['flight_number'])) {
-            $query->where('flight_number', 'like', "%{$validated['flight_number']}%");
+        $leads = collect();
+        if (! $onlyManifest) {
+            $query = Lead::query();
+
+            // 1. Filtrar pasajeros en base de datos
+            if (! empty($validated['flight_number'])) {
+                $query->where('flight_number', 'like', "%{$validated['flight_number']}%");
+            }
+
+            if (! empty($validated['flight_date'])) {
+                $query->whereDate('flight_date', $validated['flight_date']);
+            }
+
+            if (! empty($validated['origin'])) {
+                $query->where('origin', strtoupper($validated['origin']));
+            }
+
+            if (! empty($validated['destination'])) {
+                $query->where('destination', strtoupper($validated['destination']));
+            }
+
+            if (! empty($validated['status']) && $validated['status'] !== 'todos') {
+                $query->where('status', $validated['status']);
+            }
+
+            if (! empty($ciTokens)) {
+                $query->where(function ($q) use ($ciTokens) {
+                    foreach ($ciTokens as $ciToken) {
+                        $q->orWhere('passport_number', 'like', "%{$ciToken}%");
+                    }
+                });
+            }
+
+            $leads = $query->select([
+                'id', 'passenger_name', 'passport_number', 'phone', 'flight_number', 'flight_date', 'origin', 'destination', 'booking_reference', 'status',
+            ])
+                ->whereNotNull('phone')
+                ->where('phone', '!=', '')
+                ->get();
         }
-
-        if (! empty($validated['flight_date'])) {
-            $query->whereDate('flight_date', $validated['flight_date']);
-        }
-
-        if (! empty($validated['origin'])) {
-            $query->where('origin', strtoupper($validated['origin']));
-        }
-
-        if (! empty($validated['destination'])) {
-            $query->where('destination', strtoupper($validated['destination']));
-        }
-
-        if (! empty($validated['status']) && $validated['status'] !== 'todos') {
-            $query->where('status', $validated['status']);
-        }
-
-        $leads = $query->select([
-            'id', 'passenger_name', 'phone', 'flight_number', 'flight_date', 'origin', 'destination', 'booking_reference', 'status',
-        ])
-            ->whereNotNull('phone')
-            ->where('phone', '!=', '')
-            ->get();
 
         // 2. Procesar números y apellidos manuales si existen
         $manualList = $this->extractManualPassengers(
@@ -99,6 +116,7 @@ class MassBroadcastController extends Controller
                         'id' => null,
                         'passenger_name' => $pax['passenger_name'] ?? 'Pasajero',
                         'paternal_surname' => $pax['paternal_surname'] ?? null,
+                        'dni' => $pax['dni'] ?? null,
                         'phone' => $cleanPhone,
                         'flight_number' => $pax['flight_number'] ?? ($validated['flight_number'] ?? ''),
                         'flight_date' => $validated['flight_date'] ?? null,
@@ -121,6 +139,7 @@ class MassBroadcastController extends Controller
                     'id' => $lead->id,
                     'passenger_name' => $lead->passenger_name ?: 'Pasajero',
                     'paternal_surname' => $this->extractPaternalSurname($lead->passenger_name),
+                    'dni' => $lead->passport_number ?: null,
                     'phone' => $cleanPhone,
                     'flight_number' => $lead->flight_number,
                     'flight_date' => $lead->flight_date?->format('Y-m-d') ?: (string) $lead->flight_date,
@@ -233,45 +252,86 @@ class MassBroadcastController extends Controller
             'manual_phones' => 'nullable|string',
             'manual_passengers' => 'nullable|array',
             'manifest_passengers' => 'nullable|array',
+            'only_manifest' => 'nullable|boolean',
+            'ci_filter' => 'nullable|string|max:2000',
+            'confirm_password' => 'required|string|max:128',
+        ], [
+            'confirm_password.required' => 'Debes ingresar tu contraseña para autorizar el envío masivo.',
         ]);
+
+        $authUser = $request->user();
+        if (! $authUser || ! Hash::check($validated['confirm_password'], $authUser->password)) {
+            Log::warning('Security: Contraseña incorrecta al intentar emitir campaña SMS', [
+                'user_id' => $authUser?->id,
+                'email' => $authUser?->email,
+                'role' => $authUser?->role,
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'La contraseña ingresada es incorrecta. Emisión cancelada.',
+            ], 422);
+        }
 
         $validated['channel'] = ! empty($validated['channel']) ? $validated['channel'] : 'sms';
         $validated['goip_line'] = ! empty($validated['goip_line']) ? $validated['goip_line'] : 'both';
         $validated['template_type'] = $validated['template_type'] ?? 'custom';
-        $validated['title'] = ! empty($validated['title'])
-            ? $validated['title']
-            : ('Aviso Vuelo '.($validated['flight_number'] ? 'TM-'.preg_replace('/^TM-?/i', '', $validated['flight_number']) : 'TAMep').' '.($validated['flight_date'] ?? now()->format('d/m/Y')));
+        if (empty($validated['title'])) {
+            $dateLabel = $validated['flight_date'] ?? now()->format('d/m/Y');
+            if ($validated['template_type'] === 'promotion') {
+                $validated['title'] = "Promoción TAMep {$dateLabel}";
+            } elseif ($validated['template_type'] === 'alert_notification') {
+                $validated['title'] = "Alerta / Notificación TAMep {$dateLabel}";
+            } else {
+                $validated['title'] = 'Aviso Vuelo '.($validated['flight_number'] ? 'TM-'.preg_replace('/^TM-?/i', '', $validated['flight_number']) : 'TAMep')." {$dateLabel}";
+            }
+        }
 
         return DB::transaction(function () use ($validated, $request) {
             // 1. Obtener lista de destinatarios únicos
-            $query = Lead::query();
+            $onlyManifest = ! empty($validated['only_manifest']);
+            $ciTokens = $this->parseCiFilterTokens($validated['ci_filter'] ?? null);
 
-            if (! empty($validated['flight_number'])) {
-                $query->where('flight_number', 'like', "%{$validated['flight_number']}%");
+            $leads = collect();
+            if (! $onlyManifest) {
+                $query = Lead::query();
+
+                if (! empty($validated['flight_number'])) {
+                    $query->where('flight_number', 'like', "%{$validated['flight_number']}%");
+                }
+
+                if (! empty($validated['flight_date'])) {
+                    $query->whereDate('flight_date', $validated['flight_date']);
+                }
+
+                if (! empty($validated['origin'])) {
+                    $query->where('origin', strtoupper($validated['origin']));
+                }
+
+                if (! empty($validated['destination'])) {
+                    $query->where('destination', strtoupper($validated['destination']));
+                }
+
+                if (! empty($validated['status']) && $validated['status'] !== 'todos') {
+                    $query->where('status', $validated['status']);
+                }
+
+                if (! empty($ciTokens)) {
+                    $query->where(function ($q) use ($ciTokens) {
+                        foreach ($ciTokens as $ciToken) {
+                            $q->orWhere('passport_number', 'like', "%{$ciToken}%");
+                        }
+                    });
+                }
+
+                $leads = $query->select([
+                    'id', 'passenger_name', 'passport_number', 'phone', 'flight_number', 'flight_date', 'origin', 'destination', 'booking_reference',
+                ])
+                    ->whereNotNull('phone')
+                    ->where('phone', '!=', '')
+                    ->get();
             }
-
-            if (! empty($validated['flight_date'])) {
-                $query->whereDate('flight_date', $validated['flight_date']);
-            }
-
-            if (! empty($validated['origin'])) {
-                $query->where('origin', strtoupper($validated['origin']));
-            }
-
-            if (! empty($validated['destination'])) {
-                $query->where('destination', strtoupper($validated['destination']));
-            }
-
-            if (! empty($validated['status']) && $validated['status'] !== 'todos') {
-                $query->where('status', $validated['status']);
-            }
-
-            $leads = $query->select([
-                'id', 'passenger_name', 'phone', 'flight_number', 'flight_date', 'origin', 'destination', 'booking_reference',
-            ])
-                ->whereNotNull('phone')
-                ->where('phone', '!=', '')
-                ->get();
 
             $seenPhones = [];
             $recipientsData = [];
@@ -674,6 +734,30 @@ class MassBroadcastController extends Controller
      * Extrae y normaliza los destinatarios ingresados manualmente (por texto o estructurados),
      * separando el número de teléfono y el apellido o nombre de cada pasajero.
      *
+    /**
+     * Normaliza una cadena de CIs separados por comas, espacios o saltos de línea.
+     *
+     * @return array<int, string>
+     */
+    protected function parseCiFilterTokens(?string $raw): array
+    {
+        if (! $raw || trim($raw) === '') {
+            return [];
+        }
+
+        $parts = preg_split('/[\r\n,;\s]+/u', trim($raw)) ?: [];
+        $tokens = [];
+        foreach ($parts as $part) {
+            $clean = strtoupper(trim($part));
+            if (strlen($clean) >= 4) {
+                $tokens[] = $clean;
+            }
+        }
+
+        return array_values(array_unique($tokens));
+    }
+
+    /**
      * @param  string|null  $rawInput  Texto libre (ej: "74844348 - Perez\n71234567 Mamani")
      * @param  array  $structuredPassengers  Lista estructurada opcional [{ phone, surname, name }]
      * @param  array  $flightDefaults  Datos de vuelo por defecto
@@ -756,7 +840,7 @@ class MassBroadcastController extends Controller
         }
 
         // Buscar una secuencia de números telefónicos de Bolivia (8 o más dígitos, con prefijo 591 opcional)
-        if (! preg_match('/(?:\+?591[\s\-]*)?([67]\d{7}|\d{8,12})/u', $token, $matches, PREG_OFFSET_CAPTURE)) {
+        if (! preg_match('/(?:\+?591[\s\-]*)?([567]\d{7}|\d{8,12})/u', $token, $matches, PREG_OFFSET_CAPTURE)) {
             return null;
         }
 

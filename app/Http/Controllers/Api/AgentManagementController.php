@@ -35,7 +35,7 @@ class AgentManagementController extends Controller
             'name' => 'required|string|max:100',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:6',
-            'role' => 'nullable|in:agent,admin',
+            'role' => 'nullable|in:agent,supervisor,admin',
         ]);
 
         $agent = User::create([
@@ -62,7 +62,7 @@ class AgentManagementController extends Controller
             'name' => 'sometimes|required|string|max:100',
             'email' => ['sometimes', 'required', 'email', Rule::unique('users')->ignore($agent->id)],
             'password' => 'nullable|string|min:6',
-            'role' => 'sometimes|in:agent,admin',
+            'role' => 'sometimes|in:agent,supervisor,admin',
             'is_active' => 'sometimes|boolean',
         ]);
 
@@ -72,7 +72,13 @@ class AgentManagementController extends Controller
             unset($validated['password']);
         }
 
+        $previousRole = $agent->role;
         $agent->update($validated);
+
+        // Si cambió el rol o se suspendió la cuenta, revocar tokens activos para aplicar permisos de inmediato
+        if ((isset($validated['role']) && $validated['role'] !== $previousRole) || ! $agent->is_active) {
+            $agent->tokens()->delete();
+        }
 
         return response()->json([
             'success' => true,

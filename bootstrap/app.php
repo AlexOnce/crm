@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\BroadcastAccessMiddleware;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use Illuminate\Foundation\Application;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'admin' => AdminMiddleware::class,
+            'broadcast_access' => BroadcastAccessMiddleware::class,
             'active' => EnsureUserIsActive::class,
         ]);
         $middleware->validateCsrfTokens(except: [

@@ -79,9 +79,9 @@
           <!-- PESTAÑA 1: PERFIL, AJUSTES, TEMA Y NOTIFICACIONES -->
           <div v-if="activeTab === 'info'" class="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto select-text">
             
-            <!-- Opción: Alternar Panel Admin / Consola de Chats (Solo visible para Administradores) -->
+            <!-- Opción: Alternar Panel Admin / Avisos SMS / Consola de Chats -->
             <div 
-              v-if="authStore.isAdmin" 
+              v-if="authStore.canAccessBroadcasts" 
               class="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent dark:from-amber-500/15 border border-amber-500/30 flex items-center justify-between gap-3 shadow-2xs"
             >
               <div class="flex items-center gap-3">
@@ -91,10 +91,10 @@
                 </div>
                 <div>
                   <div class="font-bold text-slate-900 dark:text-white text-xs">
-                    {{ isInAdmin ? 'Consola de Atención de Chats' : 'Panel de Administración' }}
+                    {{ isInAdmin ? 'Consola de Atención de Chats' : (authStore.isAdmin ? 'Panel de Administración' : 'Módulo de Avisos SMS') }}
                   </div>
                   <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                    {{ isInAdmin ? 'Volver a atender conversaciones en vivo de WhatsApp' : 'Supervisión de métricas, reportes, pasajeros y agentes' }}
+                    {{ isInAdmin ? 'Volver a atender conversaciones en vivo de WhatsApp' : (authStore.isAdmin ? 'Supervisión de métricas, reportes, pasajeros y agentes' : 'Envío de avisos y notificaciones masivas por SMS') }}
                   </p>
                 </div>
               </div>
@@ -104,7 +104,7 @@
                 @click="toggleDashboardView"
                 class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-xs transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
               >
-                <span>{{ isInAdmin ? 'Ir a Chats' : 'Ir a Panel' }}</span>
+                <span>{{ isInAdmin ? 'Ir a Chats' : (authStore.isAdmin ? 'Ir a Panel' : 'Avisos SMS') }}</span>
                 <ChevronRight class="w-3.5 h-3.5" />
               </button>
             </div>
@@ -260,7 +260,7 @@
                   Rol Operativo
                 </span>
                 <span class="font-medium text-slate-800 dark:text-slate-200">
-                  {{ authStore.isAdmin ? 'Administrador General' : 'Agente de Ventas' }}
+                  {{ authStore.roleLabel }}
                 </span>
               </div>
 

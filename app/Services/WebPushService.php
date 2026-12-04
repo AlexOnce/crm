@@ -139,7 +139,7 @@ class WebPushService
     public function notifyWaitingPassenger(Conversation $conversation, ?string $previewText = null): int
     {
         $activeAgentIds = User::where('is_active', true)
-            ->whereIn('role', ['agent', 'admin'])
+            ->whereIn('role', ['agent', 'supervisor', 'admin'])
             ->pluck('id');
 
         $contactName = $conversation->contact_name ?: $conversation->phone ?: 'Pasajero';
@@ -175,7 +175,7 @@ class WebPushService
         } else {
             // Si está sin asignar o en espera, notificar a todos los asesores y administradores activos
             $targetUserIds = User::where('is_active', true)
-                ->whereIn('role', ['agent', 'admin'])
+                ->whereIn('role', ['agent', 'supervisor', 'admin'])
                 ->pluck('id')
                 ->all();
         }

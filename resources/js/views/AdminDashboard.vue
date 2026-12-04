@@ -14,6 +14,16 @@
       <!-- Acciones de Cabecera: Tema + PWA + Notificaciones + Cambiar a Vista Agente + Perfil -->
       <!-- Perfil del Administrador & Salida Rápida -->
       <div class="flex items-center gap-2">
+        <!-- Botón directo para volver a la Consola de Chats -->
+        <button
+          @click="router.push('/')"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors cursor-pointer shadow-2xs"
+          title="Volver a la consola de atención de chats"
+        >
+          <MessageSquare class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+          <span class="hidden sm:inline">Volver a Chats</span>
+        </button>
+
         <!-- Perfil Interactivo del Administrador: Al hacer clic abre perfil, tema, notificaciones y seguridad -->
         <button 
           @click="showProfileModal = true"
@@ -63,16 +73,6 @@
           </span>
         </button>
       </div>
-
-      <button 
-        @click="refreshCurrentTab" 
-        :disabled="loading"
-        class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
-        title="Actualizar datos"
-      >
-        <RefreshCw class="w-3.5 h-3.5" :class="{'animate-spin': loading}" />
-        <span class="hidden sm:inline text-[11px]">Actualizar</span>
-      </button>
     </nav>
 
     <!-- Contenedor Principal con Scroll -->
@@ -175,6 +175,9 @@
                         <span>{{ agent.name }}</span>
                         <span v-if="agent.role === 'admin'" class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[9px] font-bold">
                           Admin
+                        </span>
+                        <span v-else-if="agent.role === 'supervisor'" class="px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 text-[9px] font-bold">
+                          Agente + SMS
                         </span>
                       </div>
                       <div class="text-[10px] text-slate-500 font-mono">{{ agent.email }}</div>
@@ -589,6 +592,7 @@
                     class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 cursor-pointer"
                   >
                     <option value="agent">Agente de Ventas (Solo Chats y Emisión)</option>
+                    <option value="supervisor">Agente + Avisos SMS (Chats, Emisión y Difusión SMS)</option>
                     <option value="admin">Administrador (Acceso Total y Gerencia)</option>
                   </select>
                 </div>
@@ -640,9 +644,13 @@
                         <span>{{ agent.name }}</span>
                         <span :class="[
                           'px-2 py-0.2 rounded-full text-[9px] font-bold border',
-                          agent.role === 'admin' ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300' : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
+                          agent.role === 'admin'
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                            : agent.role === 'supervisor'
+                              ? 'bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-300'
+                              : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
                         ]">
-                          {{ agent.role === 'admin' ? 'Super Admin' : 'Asesor de Ventas' }}
+                          {{ agent.role === 'admin' ? 'Super Admin' : (agent.role === 'supervisor' ? 'Agente + SMS' : 'Asesor de Ventas') }}
                         </span>
                         <span :class="[
                           'px-1.5 py-0.2 rounded text-[9px] font-bold',
@@ -656,7 +664,19 @@
                   </div>
 
                   <!-- Botones de Acción sobre el Agente -->
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <select
+                      :value="agent.role"
+                      @change="handleUpdateAgentRole(agent, $event.target.value)"
+                      :disabled="agent.id === authStore.user?.id"
+                      class="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      :title="agent.id === authStore.user?.id ? 'No puedes cambiar tu propio rol' : 'Cambiar rol del usuario'"
+                    >
+                      <option value="agent">Asesor de Ventas</option>
+                      <option value="supervisor">Agente + SMS</option>
+                      <option value="admin">Super Admin</option>
+                    </select>
+
                     <button 
                       @click="requestToggleStatus(agent)"
                       :disabled="agent.id === authStore.user?.id"
@@ -1863,21 +1883,44 @@
                 </div>
 
                 <!-- Tabla Interactiva y Editable de Pasajeros del Manifiesto -->
-                <div v-if="showManifestTable && (broadcastForm.manifest_passengers?.length || importedManifest?.passengers?.length)" class="space-y-2">
+                <div v-if="showManifestTable && (broadcastForm.manifest_passengers?.length || importedManifest?.passengers?.length)" class="space-y-2.5">
+
                   <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <div class="relative flex-1 max-w-xs">
+                    <div class="relative flex-1 min-w-[200px] max-w-xs">
                       <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       <input 
                         v-model="manifestSearchQuery"
                         type="text"
-                        placeholder="Buscar en manifiesto..."
+                        placeholder="Buscar por nombre, celular o PNR..."
                         class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-2.5 py-1 text-[11px] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                       />
                     </div>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        @click="selectAllManifestPassengers(true)"
+                        class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[10px] transition cursor-pointer"
+                      >
+                        Todos
+                      </button>
+                      <button
+                        v-if="manifestSearchQuery.trim()"
+                        type="button"
+                        @click="selectOnlyFilteredManifestPassengers"
+                        class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] transition cursor-pointer"
+                      >
+                        Solo filtrados ({{ filteredManifestPassengers.length }})
+                      </button>
+                      <button
+                        type="button"
+                        @click="selectAllManifestPassengers(false)"
+                        class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-[10px] transition cursor-pointer"
+                      >
+                        Ninguno
+                      </button>
                       <span class="text-[11px] text-slate-500 font-mono">
-                        {{ filteredManifestPassengers.length }} de {{ broadcastForm.manifest_passengers.length }} pasajeros
+                        {{ filteredManifestPassengers.length }} de {{ broadcastForm.manifest_passengers.length }}
                       </span>
                       <button 
                         type="button" 
@@ -1885,7 +1928,7 @@
                         class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1 transition cursor-pointer shadow-xs"
                       >
                         <Plus class="w-3.5 h-3.5" />
-                        <span>Agregar Pasajero</span>
+                        <span>Agregar</span>
                       </button>
                     </div>
                   </div>
@@ -1894,19 +1937,37 @@
                     <table class="w-full text-left">
                       <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 font-semibold sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
                         <tr>
-                          <th class="p-1.5 w-10 text-center">N°</th>
-                          <th class="p-1.5 w-20">PNR</th>
+                          <th class="p-1.5 w-8 text-center">
+                            <input
+                              type="checkbox"
+                              :checked="allFilteredManifestSelected"
+                              @change="toggleAllFilteredManifest($event.target.checked)"
+                              class="rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                              title="Seleccionar / deseleccionar visibles"
+                            />
+                          </th>
+                          <th class="p-1.5 w-8 text-center">N°</th>
+                          <th class="p-1.5 w-16">PNR</th>
                           <th class="p-1.5">Pasajero</th>
-                          <th class="p-1.5 w-36">Celular (GoIP)</th>
-                          <th class="p-1.5 w-24 text-right">Acciones</th>
+                          <th class="p-1.5 w-32">Celular (GoIP)</th>
+                          <th class="p-1.5 w-20 text-right">Acciones</th>
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
                         <tr 
                           v-for="(pax, idx) in filteredManifestPassengers" 
                           :key="pax.num || idx" 
-                          class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                          :class="pax.selected === false ? 'opacity-45 bg-slate-50/40 dark:bg-slate-900/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'"
+                          class="transition-colors"
                         >
+                          <td class="p-1.5 text-center">
+                            <input
+                              type="checkbox"
+                              v-model="pax.selected"
+                              @change="onManifestSelectionChange"
+                              class="rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                            />
+                          </td>
                           <td class="p-1.5 text-center text-slate-400 text-[10px]">{{ idx + 1 }}</td>
                           
                           <!-- PNR -->
@@ -1991,7 +2052,7 @@
                           </td>
                         </tr>
                         <tr v-if="filteredManifestPassengers.length === 0">
-                          <td colspan="5" class="p-4 text-center text-slate-400 font-sans">
+                          <td colspan="6" class="p-4 text-center text-slate-400 font-sans">
                             No se encontraron pasajeros en el manifiesto con ese filtro.
                           </td>
                         </tr>
@@ -2888,6 +2949,13 @@
              ======================================================== -->
         <div v-if="activeTab === 'callcenter'" class="space-y-6">
           <CallCenterBroadcastPanel />
+        </div>
+
+        <!-- ========================================================
+             PESTAÑA: AVISOS POR CORREO ELECTRÓNICO (SIMULACIÓN)
+             ======================================================== -->
+        <div v-if="activeTab === 'email_notifications'" class="space-y-6">
+          <EmailNotificationSimulatorPanel />
         </div>
 
       </div>
@@ -3867,6 +3935,101 @@
       </div>
     </Transition>
 
+    <!-- ========================================================
+         MODAL SEGURIDAD: CONFIRMAR CONTRASEÑA PARA EMITIR AVISO SMS
+         ======================================================== -->
+    <Transition enter-active-class="transition duration-200 ease-out" leave-active-class="transition duration-150 ease-in">
+      <div
+        v-if="broadcastAuthModal.isOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 dark:bg-black/80 backdrop-blur-sm"
+        @click.self="closeBroadcastAuthModal"
+      >
+        <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl p-6 space-y-4 animate-slide-up">
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                <ShieldCheck class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Confirmar Identidad para Emitir</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                  {{ broadcastPreviewData?.total_recipients || 0 }} pasajero(s) · {{ broadcastForm.goip_line === 'both' ? 'Ambas Líneas SIM' : (broadcastForm.goip_line === '1' ? lineAliases.line1 : lineAliases.line2) }}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="closeBroadcastAuthModal"
+              :disabled="broadcastSubmitting"
+              class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <form @submit.prevent="confirmAndExecuteBroadcast" class="space-y-4">
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Por seguridad, vuelve a ingresar la contraseña de tu cuenta (<span class="font-mono font-semibold">{{ authStore.user?.email }}</span>) para autorizar el envío masivo de SMS.
+            </p>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Tu Contraseña Actual
+              </label>
+              <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <Lock class="w-4 h-4" />
+                </div>
+                <input
+                  v-model="broadcastAuthModal.password"
+                  :type="broadcastAuthModal.showPassword ? 'text' : 'password'"
+                  required
+                  autocomplete="current-password"
+                  placeholder="Ingresa tu contraseña"
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-10 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  autofocus
+                />
+                <button
+                  type="button"
+                  tabindex="-1"
+                  @click="broadcastAuthModal.showPassword = !broadcastAuthModal.showPassword"
+                  class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-sky-500 cursor-pointer"
+                >
+                  <EyeOff v-if="broadcastAuthModal.showPassword" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div v-if="broadcastAuthModal.error" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-300 flex items-center gap-2">
+              <AlertCircle class="w-4 h-4 shrink-0 text-red-500" />
+              <span>{{ broadcastAuthModal.error }}</span>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                @click="closeBroadcastAuthModal"
+                :disabled="broadcastSubmitting"
+                class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                :disabled="broadcastSubmitting || !broadcastAuthModal.password"
+                class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Loader2 v-if="broadcastSubmitting" class="w-4 h-4 animate-spin" />
+                <Send v-else class="w-3.5 h-3.5" />
+                <span>{{ broadcastSubmitting ? 'Verificando y Enviando...' : 'Autorizar y Enviar' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Transition>
+
     <!-- Modal de Perfil de Usuario y Cambio de Contraseña -->
     <UserProfileModal 
       :is-open="showProfileModal" 
@@ -3888,11 +4051,12 @@ import {
   AlertCircle, AlertTriangle, X, CalendarDays, Upload, Globe, ExternalLink,
   FileText, Check, Plus, Clock, UserCheck, Edit3, Trash2,
   Bot, RotateCcw, Sparkles, Copy, Save, ChevronDown, Send,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, Mail
 } from 'lucide-vue-next';
 import logoImg from '../../images/logo.jpg';
 import UserProfileModal from '@/components/profile/UserProfileModal.vue';
 import CallCenterBroadcastPanel from '@/components/callcenter/CallCenterBroadcastPanel.vue';
+import EmailNotificationSimulatorPanel from '@/components/email/EmailNotificationSimulatorPanel.vue';
 import { generarReporteBroadcastPDF } from '@/services/broadcastPdfGenerator';
 
 const router = useRouter();
@@ -3909,7 +4073,7 @@ const adminInitials = computed(() => {
   return name.substring(0, 2).toUpperCase();
 });
 
-const activeTab = ref('overview');
+const activeTab = ref(authStore.isAdmin ? 'overview' : 'broadcasts');
 const loading = ref(false);
 
 // Conteo reactivo de pasajeros y boletos para el badge del menú
@@ -3920,22 +4084,31 @@ const ticketCounts = ref({
   emitido: 0,
 });
 
-const tabs = computed(() => [
-  { id: 'overview', label: 'Resumen', icon: LayoutDashboard },
-  { 
-    id: 'tickets', 
-    label: 'Pasajeros', 
-    icon: Users,
-    badge: ticketCounts.value.nuevo > 0 ? ticketCounts.value.nuevo : undefined,
-  },
-  { id: 'broadcasts', label: 'Avisos SMS', icon: Radio },
-  { id: 'callcenter', label: 'Avisos Call Center', icon: Headphones },
-  { id: 'agents', label: 'Agentes', icon: Users },
-  { id: 'monitor', label: 'Monitoreo', icon: MessageSquare },
-  { id: 'bot_messages', label: 'Mensajes Bot', icon: Bot },
-  { id: 'itinerary', label: 'Itinerario', icon: CalendarDays },
-  { id: 'meta', label: 'Estado WhatsApp', icon: Smartphone },
-]);
+const tabs = computed(() => {
+  if (!authStore.isAdmin && authStore.isSupervisor) {
+    return [
+      { id: 'broadcasts', label: 'Avisos SMS', icon: Radio },
+    ];
+  }
+
+  return [
+    { id: 'overview', label: 'Resumen', icon: LayoutDashboard },
+    { 
+      id: 'tickets', 
+      label: 'Pasajeros', 
+      icon: Users,
+      badge: ticketCounts.value.nuevo > 0 ? ticketCounts.value.nuevo : undefined,
+    },
+    { id: 'broadcasts', label: 'Avisos SMS', icon: Radio },
+    { id: 'callcenter', label: 'Avisos Call Center', icon: Headphones },
+    { id: 'email_notifications', label: 'Avisos Correo', icon: Mail },
+    { id: 'agents', label: 'Agentes', icon: Users },
+    { id: 'monitor', label: 'Monitoreo', icon: MessageSquare },
+    { id: 'bot_messages', label: 'Mensajes Bot', icon: Bot },
+    { id: 'itinerary', label: 'Itinerario', icon: CalendarDays },
+    { id: 'meta', label: 'Estado WhatsApp', icon: Smartphone },
+  ];
+});
 
 const kpis = ref({
   total_revenue: 0,
@@ -4017,6 +4190,12 @@ const formFeedback = ref({ message: '', type: '' });
 let pollInterval = null;
 
 function onWindowFocus() {
+  if (!authStore.isAdmin) {
+    if (activeTab.value === 'broadcasts') {
+      fetchBroadcastCampaigns();
+    }
+    return;
+  }
   fetchMetrics();
   if (activeTab.value === 'tickets') {
     fetchTickets();
@@ -4024,10 +4203,35 @@ function onWindowFocus() {
 }
 
 onMounted(async () => {
-  if (!authStore.isAdmin) {
+  if (!authStore.canAccessBroadcasts) {
     router.replace('/');
     return;
   }
+
+  if (!authStore.isAdmin) {
+    // Rol intermedio (Agente + Avisos SMS): acceso exclusivo al módulo de Avisos SMS
+    activeTab.value = 'broadcasts';
+    await fetchBroadcastCampaigns();
+    await fetchGatewayStatus();
+
+    const hasActive = broadcastCampaigns.value.some(c => ['processing', 'pending'].includes(c.status));
+    if (hasActive) {
+      startAutoBroadcastEngine();
+    }
+
+    window.addEventListener('focus', onWindowFocus);
+    pollInterval = setInterval(() => {
+      if (activeTab.value === 'broadcasts') {
+        fetchBroadcastCampaigns();
+      }
+    }, 6000);
+
+    nextTick(() => {
+      syncEditorContent(broadcastForm.value.message);
+    });
+    return;
+  }
+
   await fetchMetrics();
   await fetchTickets();
   await fetchMonitorConversations();
@@ -4086,6 +4290,10 @@ onUnmounted(() => {
 
 // Reactividad inmediata al cambiar de pestaña
 watch(activeTab, (newTab) => {
+  if (!authStore.isAdmin && newTab !== 'broadcasts') {
+    activeTab.value = 'broadcasts';
+    return;
+  }
   if (newTab === 'overview') {
     fetchMetrics();
   } else if (newTab === 'tickets') {
@@ -4115,22 +4323,6 @@ watch(activeTab, (newTab) => {
     fetchMetaStatus();
   }
 });
-
-async function refreshCurrentTab() {
-  loading.value = true;
-  try {
-    if (activeTab.value === 'overview') await fetchMetrics();
-    else if (activeTab.value === 'tickets') await fetchTickets();
-    else if (activeTab.value === 'broadcasts') await fetchBroadcastCampaigns();
-    else if (activeTab.value === 'agents') await fetchMetrics();
-    else if (activeTab.value === 'monitor') await fetchMonitorConversations();
-    else if (activeTab.value === 'bot_messages') await fetchBotMessages();
-    else if (activeTab.value === 'itinerary') await fetchItinerary();
-    else if (activeTab.value === 'meta') await fetchMetaStatus();
-  } finally {
-    loading.value = false;
-  }
-}
 
 async function fetchMetrics() {
   try {
@@ -4356,6 +4548,26 @@ async function handleCreateAgent() {
     };
   } finally {
     creatingAgent.value = false;
+  }
+}
+
+async function handleUpdateAgentRole(agent, newRole) {
+  if (!agent?.id || !newRole || agent.role === newRole) return;
+  const roleLabels = {
+    agent: 'Asesor de Ventas',
+    supervisor: 'Agente + Avisos SMS',
+    admin: 'Super Admin',
+  };
+  try {
+    const res = await api.put(`/agents/${agent.id}`, { role: newRole });
+    if (res.data?.success) {
+      agent.role = newRole;
+      showToast(`Rol de ${agent.name} actualizado a ${roleLabels[newRole] || newRole}.`, 'success');
+      await fetchMetrics();
+    }
+  } catch (err) {
+    showToast(err.response?.data?.message || 'No se pudo actualizar el rol del usuario.', 'error');
+    await fetchMetrics();
   }
 }
 
@@ -4809,6 +5021,7 @@ const broadcastForm = ref({
   origin: '',
   destination: '',
   manual_phones: '',
+  ci_filter: '',
   template_type: 'flight_delay',
   message: smsTemplates.flight_delay,
   manifest_passengers: [],
@@ -4875,7 +5088,7 @@ const parsedManualRecipients = computed(() => {
   const lines = raw.split(/[\r\n;]+/).map(l => l.trim()).filter(Boolean);
   const result = [];
   for (const line of lines) {
-    const match = line.match(/(?:\+?591[\s\-]*)?([67]\d{7}|\d{8,12})/);
+    const match = line.match(/(?:\+?591[\s\-]*)?([567]\d{7}|\d{8,12})/);
     if (match) {
       const phone = match[1].replace(/\D/g, '');
       let lineWithoutPhone = line.replace(match[0], '');
@@ -5149,12 +5362,15 @@ function applyImportedManifest(manifest) {
     broadcastForm.value.flight_time = manifest.departure_time;
   }
 
-  // Guardar lista de pasajeros en el formulario
+  // Guardar lista de pasajeros en el formulario (seleccionados por defecto)
   broadcastForm.value.manifest_passengers = (manifest.passengers || []).map((p, idx) => ({
     ...p,
     num: p.num || idx + 1,
+    selected: true,
   }));
   importedManifest.value.passengers = broadcastForm.value.manifest_passengers;
+  manifestCiFilterInput.value = '';
+  manifestCiFilterSummary.value = null;
 
   flightDetectedInfo.value = {
     source: 'manifest_pdf',
@@ -5176,17 +5392,146 @@ function applyImportedManifest(manifest) {
 const showEditFlightModal = ref(false);
 const editingManifestIndex = ref(null);
 const manifestSearchQuery = ref('');
+const manifestCiFilterInput = ref('');
+const manifestCiFilterSummary = ref(null);
+
+function normalizeCiValue(val) {
+  return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+const selectedManifestCount = computed(() => {
+  return (broadcastForm.value.manifest_passengers || []).filter(p => p.selected !== false).length;
+});
 
 const filteredManifestPassengers = computed(() => {
   const list = broadcastForm.value.manifest_passengers || [];
   const q = (manifestSearchQuery.value || '').trim().toLowerCase();
   if (!q) return list;
+  const qNorm = normalizeCiValue(q);
   return list.filter(p => 
     (p.passenger_name || '').toLowerCase().includes(q) ||
     (p.phone || '').includes(q) ||
-    (p.pnr || '').toLowerCase().includes(q)
+    (p.pnr || '').toLowerCase().includes(q) ||
+    (p.dni || '').toLowerCase().includes(q) ||
+    (qNorm && normalizeCiValue(p.dni).includes(qNorm))
   );
 });
+
+const allFilteredManifestSelected = computed(() => {
+  const list = filteredManifestPassengers.value;
+  return list.length > 0 && list.every(p => p.selected !== false);
+});
+
+function onManifestSelectionChange() {
+  manifestCiFilterSummary.value = null;
+  fetchBroadcastPreview();
+}
+
+function toggleAllFilteredManifest(checked) {
+  filteredManifestPassengers.value.forEach(p => {
+    p.selected = !!checked;
+  });
+  manifestCiFilterSummary.value = null;
+  fetchBroadcastPreview();
+}
+
+function selectAllManifestPassengers(checked) {
+  (broadcastForm.value.manifest_passengers || []).forEach(p => {
+    p.selected = !!checked;
+  });
+  manifestCiFilterSummary.value = null;
+  fetchBroadcastPreview();
+}
+
+function selectOnlyFilteredManifestPassengers() {
+  const visibleSet = new Set(filteredManifestPassengers.value);
+  (broadcastForm.value.manifest_passengers || []).forEach(p => {
+    p.selected = visibleSet.has(p);
+  });
+  manifestCiFilterSummary.value = null;
+  showToast(`${visibleSet.size} pasajero(s) filtrado(s) seleccionado(s).`, 'success');
+  fetchBroadcastPreview();
+}
+
+function applyManifestCiSelection() {
+  const raw = (manifestCiFilterInput.value || '').trim();
+  if (!raw) return;
+
+  const tokens = raw
+    .split(/[\r\n,;\s]+/)
+    .map(t => t.trim())
+    .filter(t => t.length >= 3);
+
+  if (tokens.length === 0) {
+    showToast('Ingresa al menos un número de CI válido (mínimo 3 dígitos).', 'warning');
+    return;
+  }
+
+  // Si no hay PDF cargado todavía, filtrar directamente en la BD del CRM por CI
+  if (!broadcastForm.value.manifest_passengers?.length) {
+    broadcastForm.value.ci_filter = tokens.join(',');
+    manifestCiFilterSummary.value = null;
+    showToast(`Buscando en el CRM por CI: ${tokens.join(', ')}`, 'info');
+    fetchBroadcastPreview();
+    return;
+  }
+
+  broadcastForm.value.ci_filter = '';
+  showManifestTable.value = true;
+
+  const normalizedTokens = tokens.map(t => ({
+    raw: t.toUpperCase(),
+    norm: normalizeCiValue(t),
+  }));
+
+  const matchedTokens = new Set();
+  let matchedCount = 0;
+
+  (broadcastForm.value.manifest_passengers || []).forEach(p => {
+    const paxCiNorm = normalizeCiValue(p.dni);
+    let isMatch = false;
+    if (paxCiNorm) {
+      for (const tk of normalizedTokens) {
+        if (tk.norm && (paxCiNorm === tk.norm || paxCiNorm.includes(tk.norm))) {
+          isMatch = true;
+          matchedTokens.add(tk.raw);
+          break;
+        }
+      }
+    }
+    p.selected = isMatch;
+    if (isMatch) matchedCount++;
+  });
+
+  const missing = normalizedTokens
+    .filter(tk => !matchedTokens.has(tk.raw))
+    .map(tk => tk.raw);
+
+  manifestCiFilterSummary.value = {
+    matched: matchedCount,
+    missing,
+  };
+
+  if (matchedCount > 0) {
+    showToast(`${matchedCount} pasajero(s) seleccionado(s) por CI.`, 'success');
+  } else {
+    showToast('Ningún pasajero del PDF coincidió con el/los CI ingresado(s).', 'warning');
+  }
+
+  fetchBroadcastPreview();
+}
+
+function clearManifestCiSelection() {
+  manifestCiFilterInput.value = '';
+  manifestCiFilterSummary.value = null;
+  manifestSearchQuery.value = '';
+  broadcastForm.value.ci_filter = '';
+  if (broadcastForm.value.manifest_passengers?.length) {
+    selectAllManifestPassengers(true);
+  } else {
+    fetchBroadcastPreview();
+  }
+}
 
 function startEditManifestPassenger(idx) {
   editingManifestIndex.value = idx;
@@ -5195,6 +5540,7 @@ function startEditManifestPassenger(idx) {
 function saveManifestPassenger(idx) {
   const pax = filteredManifestPassengers.value[idx];
   if (pax) {
+    pax.dni = (pax.dni || '').trim().toUpperCase();
     pax.phone = (pax.phone || '').replace(/\D/g, '');
     pax.passenger_name = (pax.passenger_name || '').trim().toUpperCase();
     pax.paternal_surname = extractPaternalSurname(pax.passenger_name);
@@ -5230,6 +5576,7 @@ function deleteManifestPassenger(idx) {
 function addManifestPassenger() {
   const newPax = {
     num: (broadcastForm.value.manifest_passengers?.length || 0) + 1,
+    dni: '',
     pnr: 'MANUAL',
     passenger_name: '',
     paternal_surname: '',
@@ -5237,6 +5584,7 @@ function addManifestPassenger() {
     origin: broadcastForm.value.origin || 'VVI',
     destination: broadcastForm.value.destination || 'LPB',
     flight_number: broadcastForm.value.flight_number || '',
+    selected: true,
   };
   broadcastForm.value.manifest_passengers.unshift(newPax);
   manifestSearchQuery.value = '';
@@ -5286,11 +5634,14 @@ const filteredPreviewRecipients = computed(() => {
   const list = broadcastPreviewData.value?.recipients || broadcastPreviewData.value?.sample_recipients || [];
   const q = (previewSearchQuery.value || '').trim().toLowerCase();
   if (!q) return list;
+  const qNorm = normalizeCiValue(q);
   return list.filter(p => 
     (p.passenger_name || '').toLowerCase().includes(q) ||
     (p.phone || '').includes(q) ||
     (p.flight_number || '').toLowerCase().includes(q) ||
-    (p.booking_reference || '').toLowerCase().includes(q)
+    (p.booking_reference || '').toLowerCase().includes(q) ||
+    (p.dni || '').toLowerCase().includes(q) ||
+    (qNorm && normalizeCiValue(p.dni).includes(qNorm))
   );
 });
 
@@ -5298,12 +5649,11 @@ function excludeRecipientFromPreview(pax) {
   const cleanPhone = (pax.phone || '').replace(/\D/g, '');
   let removed = false;
 
-  // 1. Si está en manifest_passengers
+  // 1. Si está en manifest_passengers, desmarcar selección (permite volver a marcarlo luego)
   if (broadcastForm.value.manifest_passengers?.length) {
-    const idx = broadcastForm.value.manifest_passengers.findIndex(p => (p.phone || '').replace(/\D/g, '') === cleanPhone);
-    if (idx !== -1) {
-      broadcastForm.value.manifest_passengers.splice(idx, 1);
-      syncManifestCounts();
+    const target = broadcastForm.value.manifest_passengers.find(p => (p.phone || '').replace(/\D/g, '') === cleanPhone && p.selected !== false);
+    if (target) {
+      target.selected = false;
       removed = true;
     }
   }
@@ -5344,6 +5694,8 @@ function clearFlightDetected() {
 function clearImportedManifest() {
   importedManifest.value = null;
   showManifestTable.value = false;
+  manifestCiFilterInput.value = '';
+  manifestCiFilterSummary.value = null;
   broadcastForm.value.manifest_passengers = [];
   if (flightDetectedInfo.value?.source === 'manifest_pdf') {
     flightDetectedInfo.value = null;
@@ -5509,10 +5861,24 @@ function formatBroadcastDate(d) {
   }
 }
 
+function buildBroadcastPayload(extra = {}) {
+  const hasManifest = (broadcastForm.value.manifest_passengers?.length || 0) > 0;
+  const selectedManifest = hasManifest
+    ? broadcastForm.value.manifest_passengers.filter(p => p.selected !== false)
+    : [];
+
+  return {
+    ...broadcastForm.value,
+    manifest_passengers: selectedManifest,
+    only_manifest: hasManifest,
+    ...extra,
+  };
+}
+
 async function fetchBroadcastPreview() {
   broadcastPreviewLoading.value = true;
   try {
-    const res = await api.post('/admin/broadcasts/preview', broadcastForm.value);
+    const res = await api.post('/admin/broadcasts/preview', buildBroadcastPayload());
     if (res.data?.success) {
       broadcastPreviewData.value = res.data;
     }
@@ -5522,6 +5888,29 @@ async function fetchBroadcastPreview() {
   } finally {
     broadcastPreviewLoading.value = false;
   }
+}
+
+const broadcastAuthModal = ref({
+  isOpen: false,
+  password: '',
+  showPassword: false,
+  error: '',
+});
+
+function openBroadcastAuthModal() {
+  broadcastAuthModal.value = {
+    isOpen: true,
+    password: '',
+    showPassword: false,
+    error: '',
+  };
+}
+
+function closeBroadcastAuthModal() {
+  if (broadcastSubmitting.value) return;
+  broadcastAuthModal.value.isOpen = false;
+  broadcastAuthModal.value.password = '';
+  broadcastAuthModal.value.error = '';
 }
 
 async function submitBroadcastCampaign() {
@@ -5537,33 +5926,38 @@ async function submitBroadcastCampaign() {
     return;
   }
 
-  // Confirmación estándar si está dentro del límite de 1 SMS (<= 160 caracteres)
-  const channelLabel = broadcastForm.value.goip_line === 'both' 
-    ? `SMS GoIP (Ambas Líneas: ${lineAliases.value.line1} y ${lineAliases.value.line2})` 
-    : `SMS GoIP (${broadcastForm.value.goip_line === '1' ? lineAliases.value.line1 : lineAliases.value.line2})`;
-  if (!confirm(`¿Iniciar el envío masivo mediante ${channelLabel} a ${count} pasajero(s)? (Longitud óptima: 1 SMS por pasajero)`)) {
-    return;
-  }
-
-  await executeBroadcastCampaign();
+  openBroadcastAuthModal();
 }
 
 function handleConfirmExceededAndSend() {
   showExceededSmsConfirmModal.value = false;
-  executeBroadcastCampaign();
+  openBroadcastAuthModal();
 }
 
-async function executeBroadcastCampaign() {
+async function confirmAndExecuteBroadcast() {
+  const pwd = (broadcastAuthModal.value.password || '').trim();
+  if (!pwd) {
+    broadcastAuthModal.value.error = 'Ingresa tu contraseña para confirmar el envío.';
+    return;
+  }
+  broadcastAuthModal.value.error = '';
+  await executeBroadcastCampaign(pwd);
+}
+
+async function executeBroadcastCampaign(confirmPassword = '') {
   broadcastSubmitting.value = true;
   try {
-    const payload = {
-      ...broadcastForm.value,
+    const payload = buildBroadcastPayload({
       channel: broadcastForm.value.channel || 'sms',
       goip_line: broadcastForm.value.goip_line || 'both',
       dispatch_immediate: broadcastForm.value.dispatch_immediate,
-    };
+      confirm_password: confirmPassword,
+    });
     const res = await api.post('/admin/broadcasts', payload);
     if (res.data?.success) {
+      broadcastAuthModal.value.isOpen = false;
+      broadcastAuthModal.value.password = '';
+      broadcastAuthModal.value.error = '';
       showToast(`¡Campaña iniciada con éxito! El sistema enviará los SMS automáticamente.`);
       broadcastPreviewData.value = null;
       await fetchBroadcastCampaigns();
@@ -5573,7 +5967,13 @@ async function executeBroadcastCampaign() {
     }
   } catch (e) {
     console.error('Error al iniciar la campaña:', e);
-    showToast(e.response?.data?.message || 'Error al iniciar la campaña.', 'error');
+    const errMsg = e.response?.data?.message || 'Error al iniciar la campaña.';
+    if (e.response?.status === 422 && broadcastAuthModal.value.isOpen) {
+      broadcastAuthModal.value.error = errMsg;
+      broadcastAuthModal.value.password = '';
+    } else {
+      showToast(errMsg, 'error');
+    }
   } finally {
     broadcastSubmitting.value = false;
   }

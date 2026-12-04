@@ -6,6 +6,7 @@ export const useAuthStore = defineStore('auth', {
     state: () => ({
         user: JSON.parse(localStorage.getItem('agent_user') || 'null'),
         token: localStorage.getItem('agent_token') || null,
+        sessionVerified: false,
         loading: false,
         error: null,
         rateLimitedUntil: null,
@@ -14,6 +15,13 @@ export const useAuthStore = defineStore('auth', {
     getters: {
         isAuthenticated: (state) => !!state.token,
         isAdmin: (state) => state.user?.role === 'admin',
+        isSupervisor: (state) => state.user?.role === 'supervisor',
+        canAccessBroadcasts: (state) => ['admin', 'supervisor'].includes(state.user?.role),
+        roleLabel: (state) => {
+            if (state.user?.role === 'admin') return 'Administrador General';
+            if (state.user?.role === 'supervisor') return 'Agente + Avisos SMS';
+            return 'Agente de Ventas';
+        },
     },
 
     actions: {
@@ -33,6 +41,7 @@ export const useAuthStore = defineStore('auth', {
                 if (response.data.success) {
                     this.token = response.data.token;
                     this.user = response.data.user;
+                    this.sessionVerified = true;
                     this.rateLimitedUntil = null;
                     localStorage.setItem('agent_token', this.token);
                     localStorage.setItem('agent_user', JSON.stringify(this.user));
@@ -62,6 +71,38 @@ export const useAuthStore = defineStore('auth', {
             }
         },
 
+        async fetchMe(force = false) {
+            if (!this.token) {
+                this.user = null;
+                this.sessionVerified = false;
+                return false;
+            }
+            if (this.sessionVerified && !force && this.user) {
+                return true;
+            }
+            try {
+                const response = await api.get('/auth/me');
+                if (response.data?.success && response.data?.user) {
+                    this.user = response.data.user;
+                    this.sessionVerified = true;
+                    localStorage.setItem('agent_user', JSON.stringify(this.user));
+                    return true;
+                }
+            } catch (err) {
+                const status = err.response?.status;
+                if (status === 401 || status === 403) {
+                    this.token = null;
+                    this.user = null;
+                    this.sessionVerified = false;
+                    localStorage.removeItem('agent_token');
+                    localStorage.removeItem('agent_user');
+                    disconnectEcho();
+                    return false;
+                }
+            }
+            return !!this.token && !!this.user;
+        },
+
         async logout() {
             try {
                 if (this.token) {
@@ -72,6 +113,7 @@ export const useAuthStore = defineStore('auth', {
             } finally {
                 this.token = null;
                 this.user = null;
+                this.sessionVerified = false;
                 localStorage.removeItem('agent_token');
                 localStorage.removeItem('agent_user');
                 disconnectEcho();

@@ -6,4 +6,7 @@
 
 <script setup>
 import SystemVerificationCodeToast from '@/components/notifications/SystemVerificationCodeToast.vue';
+import { useInactivityGuard } from '@/composables/useInactivityGuard';
+
+useInactivityGuard();
 </script>

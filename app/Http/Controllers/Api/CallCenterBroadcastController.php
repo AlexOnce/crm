@@ -10,6 +10,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
 class CallCenterBroadcastController extends Controller
@@ -28,8 +29,8 @@ class CallCenterBroadcastController extends Controller
             'message' => $test['message'],
             'error_type' => $test['error_type'] ?? null,
             'diagnostic' => $test['diagnostic'] ?? null,
-            'host' => config('services.issabel.host'),
-            'port' => config('services.issabel.port'),
+            'host' => $test['host'] ?? config('services.issabel.host'),
+            'port' => $test['port'] ?? config('services.issabel.port'),
             'source_extension' => config('services.issabel.source_extension'),
             'sip_driver' => config('services.issabel.sip_driver'),
         ]);
@@ -125,6 +126,8 @@ class CallCenterBroadcastController extends Controller
             'message' => 'required|string|max:2000',
             'extensions' => 'required|array|min:1',
             'extensions.*' => 'required|string|max:30',
+            'extension_names' => 'nullable|array',
+            'extension_names.*' => 'nullable|string|max:120',
             'source_extension' => 'nullable|string|max:30',
             'image_url' => 'nullable|string|max:500',
             'image_path' => 'nullable|string|max:255',
@@ -132,7 +135,25 @@ class CallCenterBroadcastController extends Controller
             'image_mime' => 'nullable|string|max:50',
             'image_name' => 'nullable|string|max:150',
             'rcs_xml' => 'nullable|string',
+            'confirm_password' => 'required|string|max:128',
+        ], [
+            'confirm_password.required' => 'Debes ingresar tu contraseña para autorizar el envío del comunicado.',
         ]);
+
+        $authUser = $request->user();
+        if (! $authUser || ! Hash::check($validated['confirm_password'], $authUser->password)) {
+            Log::warning('Security: Contraseña incorrecta al intentar emitir comunicado Call Center', [
+                'user_id' => $authUser?->id,
+                'email' => $authUser?->email,
+                'role' => $authUser?->role,
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'La contraseña ingresada es incorrecta. Emisión cancelada.',
+            ], 422);
+        }
 
         $sourceExt = $validated['source_extension'] ?: (string) config('services.issabel.source_extension', '1');
         $rawExtensions = array_values(array_unique(array_filter(array_map('trim', $validated['extensions']))));
@@ -185,13 +206,16 @@ class CallCenterBroadcastController extends Controller
 
             $now = now();
             $recipientsData = [];
+            $providedNames = is_array($validated['extension_names'] ?? null) ? $validated['extension_names'] : [];
 
             foreach ($bulkResult['details'] as $ext => $detail) {
                 $isSent = ! empty($detail['success']);
+                $extKey = (string) $ext;
+                $resolvedUserName = trim((string) ($providedNames[$extKey] ?? ''));
                 $recipientsData[] = [
                     'broadcast_id' => $broadcast->id,
-                    'extension' => (string) $ext,
-                    'extension_name' => "Extensión {$ext}",
+                    'extension' => $extKey,
+                    'extension_name' => $resolvedUserName !== '' ? $resolvedUserName : "Usuario Ext. {$extKey}",
                     'status' => $isSent ? 'sent' : 'failed',
                     'response_message' => $detail['message'] ?? ($isSent ? 'Entregado' : 'Fallo en entrega'),
                     'sent_at' => $isSent ? $now : null,

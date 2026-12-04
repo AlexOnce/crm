@@ -31,6 +31,26 @@
         </div>
       </div>
 
+      <!-- Aviso de cierre automático por inactividad -->
+      <div
+        v-if="inactivityNotice && !authStore.error"
+        class="p-3.5 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-3 shadow-sm"
+        role="status"
+      >
+        <AlertCircle class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        <p class="flex-1 font-medium leading-relaxed">
+          Tu sesión se cerró automáticamente por inactividad (30 minutos). Vuelve a iniciar sesión para continuar.
+        </p>
+        <button
+          type="button"
+          @click="inactivityNotice = false"
+          class="text-amber-500 hover:text-amber-700 dark:hover:text-amber-200 cursor-pointer"
+          title="Cerrar aviso"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      </div>
+
       <!-- Alerta de Error con opción de cierre y detalle -->
       <div 
         v-if="authStore.error" 
@@ -164,7 +184,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '@/stores/useAuthStore';
 import ThemeToggle from '@/components/common/ThemeToggle.vue';
 import { 
@@ -182,7 +202,9 @@ import logoImg from '../../images/logo.jpg';
 import fondoImg from '../../images/fondo.jpg';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
+const inactivityNotice = ref(route.query.reason === 'inactivity');
 
 const email = ref('');
 const password = ref('');

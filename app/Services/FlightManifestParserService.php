@@ -292,17 +292,14 @@ class FlightManifestParserService
             $passengerName = trim(preg_replace('/\s+/u', ' ', implode(' ', $nameParts)));
             $restText = implode(' ', $restLines);
 
-            // DNI (5-9 dígitos)
-            $dni = null;
-            if (preg_match('/\b(\d{5,9}[A-Z]?)\b/u', $restText, $dnm)) {
-                $dni = $dnm[1];
-            }
-
-            // Teléfono boliviano
+            // Teléfono boliviano (chips con prefijo 5, 6 o 7)
             $phone = null;
-            if (preg_match('/(?:\+?591[\s-]*)?([67]\d{7})\b/u', $restText, $pm)) {
+            if (preg_match('/(?:\+?591[\s-]*)?([567]\d{7})\b/u', $restText, $pm)) {
                 $phone = $pm[1];
             }
+
+            // CI / Cédula de Identidad (5-10 dígitos, con complemento opcional ej. 1234567-1A o 1234567LP)
+            $dni = $this->extractCiFromText($restText, $phone);
 
             // Email
             $email = null;
@@ -508,9 +505,9 @@ class FlightManifestParserService
 
                 $name = trim(preg_replace('/\s+/u', ' ', $nameRaw));
 
-                // Celular boliviano
+                // Celular boliviano (prefijos 5, 6 o 7)
                 $phone = null;
-                if (preg_match('/(?:\+?591[\s-]*)?([67]\d{7})\b/u', $rest, $pm)) {
+                if (preg_match('/(?:\+?591[\s-]*)?([567]\d{7})\b/u', $rest, $pm)) {
                     $phone = $pm[1];
                 }
 
@@ -520,15 +517,8 @@ class FlightManifestParserService
                     $email = strtolower(trim($em[0]));
                 }
 
-                // DNI
-                $dni = null;
-                if (preg_match('/\b(\d{5,9}[A-Z]?)\b/u', $rest, $dnm)) {
-                    $dni = $dnm[1];
-                    if ($phone && ($dni === $phone || $dni === '591'.$phone)) {
-                        preg_match_all('/\b(\d{5,9}[A-Z]?)\b/u', $rest, $allNums);
-                        $dni = $allNums[1][1] ?? null;
-                    }
-                }
+                // CI / Cédula de Identidad (excluyendo el propio número celular)
+                $dni = $this->extractCiFromText($rest, $phone);
 
                 // Apellido paterno
                 $nameParts = preg_split('/\s+/u', $name);
@@ -590,6 +580,35 @@ class FlightManifestParserService
             'valid_phones_count' => count($validPhones),
             'passengers' => $passengers,
         ];
+    }
+
+    /**
+     * Extrae la Cédula de Identidad (CI) desde el bloque del pasajero,
+     * soportando complementos bolivianos (ej. 1234567-1A, 1234567LP) y excluyendo el celular.
+     */
+    protected function extractCiFromText(string $text, ?string $phone = null): ?string
+    {
+        $cleanPhone = $phone ? preg_replace('/\D/', '', $phone) : '';
+        $phoneWithCode = $cleanPhone !== '' ? '591'.$cleanPhone : '';
+
+        // Retirar correos y fechas DD/MM/YYYY para evitar falsos positivos
+        $sanitized = preg_replace('/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/u', ' ', $text);
+        $sanitized = preg_replace('/\b\d{2}\/\d{2}\/\d{4}\b/', ' ', (string) $sanitized);
+
+        if (preg_match_all('/\b(\d{5,10}(?:-[A-Z0-9]{1,2}|[A-Z]{1,2})?)\b/iu', (string) $sanitized, $matches)) {
+            foreach ($matches[1] as $candidate) {
+                $upper = strtoupper(trim($candidate));
+                $digits = preg_replace('/\D/', '', $upper);
+
+                if ($cleanPhone !== '' && ($digits === $cleanPhone || $digits === $phoneWithCode)) {
+                    continue;
+                }
+
+                return $upper;
+            }
+        }
+
+        return null;
     }
 
     /**

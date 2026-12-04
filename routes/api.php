@@ -59,6 +59,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword'])
         ->middleware('throttle:6,1');
+    Route::post('/auth/verify-password', [AuthController::class, 'verifyPassword'])
+        ->middleware('throttle:6,1');
 
     // Gestión de Conversaciones
     Route::get('/conversations', [CrmChatController::class, 'conversations']);
@@ -103,6 +105,22 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/agents/{agent}/toggle', [AgentManagementController::class, 'toggleStatus']);
     });
 
+    // Difusión y Mensajería Masiva de Vuelos (Rol Admin y Rol Intermedio Agente + Avisos SMS)
+    Route::middleware('broadcast_access')->prefix('admin')->group(function () {
+        Route::post('/broadcasts/preview', [MassBroadcastController::class, 'preview']);
+        Route::post('/broadcasts/import-pdf', [MassBroadcastController::class, 'importPdfManifest']);
+        Route::post('/broadcasts/check-flight', [MassBroadcastController::class, 'checkFlightStatus']);
+        Route::get('/broadcasts/gateway-status', [MassBroadcastController::class, 'getGatewayStatus']);
+        Route::post('/broadcasts/validate-compliance', [MassBroadcastController::class, 'validateCompliance']);
+        Route::post('/broadcasts/process-queue', [MassBroadcastController::class, 'processQueueNow']);
+        Route::get('/broadcasts', [MassBroadcastController::class, 'index']);
+        Route::post('/broadcasts', [MassBroadcastController::class, 'store'])->middleware('throttle:10,10');
+        Route::get('/broadcasts/{campaign}', [MassBroadcastController::class, 'show']);
+        Route::get('/broadcasts/{campaign}/export-pdf', [MassBroadcastController::class, 'exportPdf']);
+        Route::post('/broadcasts/{campaign}/retry-failed', [MassBroadcastController::class, 'retryFailed']);
+        Route::post('/broadcasts/{campaign}/cancel', [MassBroadcastController::class, 'cancel']);
+    });
+
     // Panel de Administración Gerencial (Exclusivo Rol Admin)
     Route::middleware('admin')->prefix('admin')->group(function () {
         Route::get('/metrics', [AdminDashboardController::class, 'metrics']);
@@ -119,26 +137,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('/bot-messages/{botMessage}', [AdminDashboardController::class, 'updateBotMessage']);
         Route::post('/bot-messages/{botMessage}/restore', [AdminDashboardController::class, 'restoreBotMessage']);
 
-        // Difusión y Mensajería Masiva de Vuelos (Exclusivo SMS GoIP - Entel)
-        Route::post('/broadcasts/preview', [MassBroadcastController::class, 'preview']);
-        Route::post('/broadcasts/import-pdf', [MassBroadcastController::class, 'importPdfManifest']);
-        Route::post('/broadcasts/check-flight', [MassBroadcastController::class, 'checkFlightStatus']);
-        Route::get('/broadcasts/gateway-status', [MassBroadcastController::class, 'getGatewayStatus']);
-        Route::post('/broadcasts/validate-compliance', [MassBroadcastController::class, 'validateCompliance']);
-        Route::post('/broadcasts/process-queue', [MassBroadcastController::class, 'processQueueNow']);
-        Route::get('/broadcasts', [MassBroadcastController::class, 'index']);
-        Route::post('/broadcasts', [MassBroadcastController::class, 'store']);
-        Route::get('/broadcasts/{campaign}', [MassBroadcastController::class, 'show']);
-        Route::get('/broadcasts/{campaign}/export-pdf', [MassBroadcastController::class, 'exportPdf']);
-        Route::post('/broadcasts/{campaign}/retry-failed', [MassBroadcastController::class, 'retryFailed']);
-        Route::post('/broadcasts/{campaign}/cancel', [MassBroadcastController::class, 'cancel']);
-
         // Avisos Call Center (Integración Issabel PBX / Asterisk)
         Route::prefix('callcenter')->group(function () {
             Route::get('/status', [CallCenterBroadcastController::class, 'status']);
             Route::get('/extensions', [CallCenterBroadcastController::class, 'extensions']);
             Route::post('/upload-image', [CallCenterBroadcastController::class, 'uploadImage']);
-            Route::post('/send', [CallCenterBroadcastController::class, 'send']);
+            Route::post('/send', [CallCenterBroadcastController::class, 'send'])->middleware('throttle:10,10');
             Route::get('/broadcasts', [CallCenterBroadcastController::class, 'index']);
             Route::get('/broadcasts/{broadcast}', [CallCenterBroadcastController::class, 'show']);
             Route::post('/broadcasts/{broadcast}/retry-failed', [CallCenterBroadcastController::class, 'retryFailed']);
