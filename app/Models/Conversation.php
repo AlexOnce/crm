@@ -52,12 +52,26 @@ class Conversation extends Model
     ];
 
     /**
-     * Retorna el número telefónico legible para el CRM (para canales web toma el teléfono real de session_data).
+     * Retorna el número telefónico legible para el CRM (para canales web/app toma el teléfono real de session_data).
      */
     public function getDisplayPhoneAttribute(): string
     {
         if ($this->channel === 'web') {
             return $this->session_data['contact_phone'] ?? '';
+        }
+
+        if ($this->channel === 'app') {
+            if (! empty($this->session_data['contact_phone'])) {
+                return (string) $this->session_data['contact_phone'];
+            }
+            if (! empty($this->session_data['ci'])) {
+                return 'CI: '.$this->session_data['ci'];
+            }
+            if (! empty($this->session_data['extension'])) {
+                return 'Ext: '.$this->session_data['extension'];
+            }
+
+            return '';
         }
 
         return $this->phone ?? '';
@@ -68,8 +82,14 @@ class Conversation extends Model
      */
     public function getDisplayContactNameAttribute(): string
     {
+        $fallback = match ($this->channel) {
+            'app' => 'Usuario App TAMep',
+            'web' => 'Visitante Web',
+            default => $this->phone ?? 'Cliente',
+        };
+
         return $this->contact_name
-            ?? ($this->session_data['passenger_name'] ?? 'Visitante Web');
+            ?? ($this->session_data['passenger_name'] ?? $fallback);
     }
 
     /**

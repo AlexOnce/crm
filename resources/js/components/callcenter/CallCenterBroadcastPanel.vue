@@ -8,28 +8,43 @@
             <Headphones class="w-6 h-6" />
           </div>
           <div>
-            <div class="flex items-center space-x-3">
-              <h2 class="text-xl font-bold text-slate-800 dark:text-white">Avisos Call Center (Issabel PBX)</h2>
+            <div class="flex items-center flex-wrap gap-2">
+              <h2 class="text-xl font-bold text-slate-800 dark:text-white">Avisos App Móvil TAMep</h2>
+              <span
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800"
+                title="Los avisos se publican directamente desde el hosting en la pestaña Avisos de la App Móvil"
+              >
+                <span class="w-2 h-2 rounded-full mr-1.5 bg-emerald-500 animate-pulse"></span>
+                Hosting Activo
+              </span>
+              <span
+                :class="serverStatus.fcm_configured
+                  ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800'
+                  : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border"
+                :title="serverStatus.fcm_configured ? 'Firebase Push v1 activo para alertas en tiempo real' : 'Sube storage/app/firebase/service-account.json para activar alertas Push FCM v1'"
+              >
+                {{ serverStatus.fcm_configured ? `Push FCM Activo (${pushReadyCount})` : `Push FCM Pendiente (${pushReadyCount} disp.)` }}
+              </span>
               <button
                 type="button"
                 @click="showConnectionDetails"
                 :class="serverStatus.connected 
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' 
-                  : 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 border-rose-200 dark:border-rose-800 hover:bg-rose-200 dark:hover:bg-rose-900/40 cursor-pointer'"
-                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-all"
-                :title="serverStatus.connected ? 'AMI Conectado - Click para ver detalles' : 'Click para ver diagnóstico del error'"
+                  ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700' 
+                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 cursor-pointer'"
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all"
+                :title="serverStatus.connected ? 'Directorio Issabel conectado (Voz / SIP)' : 'Issabel no responde (los avisos siguen operando desde el hosting)'"
               >
                 <span 
-                  :class="serverStatus.connected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'" 
-                  class="w-2 h-2 rounded-full mr-1.5"
+                  :class="serverStatus.connected ? 'bg-emerald-500' : 'bg-amber-500'" 
+                  class="w-1.5 h-1.5 rounded-full mr-1.5"
                 ></span>
-                {{ serverStatus.connected ? 'AMI Conectado' : 'Desconectado (Ver error)' }}
+                {{ serverStatus.connected ? 'Issabel Voz: OK' : 'Issabel Voz: Offline' }}
               </button>
             </div>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Servidor: <span class="font-mono font-medium">{{ serverStatus.host }}:{{ serverStatus.port }}</span> • 
-              Driver: <span class="font-semibold uppercase text-purple-600 dark:text-purple-400">{{ serverStatus.sip_driver }}</span> • 
-              Versión: <span class="font-mono">{{ serverStatus.banner || 'Asterisk AMI' }}</span>
+              Canal principal: <span class="font-semibold text-purple-600 dark:text-purple-400">Bandeja Avisos (Hosting CRM) + Push FCM</span> •
+              Directorio vinculado: <span class="font-mono">{{ extensions.length }} usuarios</span> ({{ serverStatus.ci_linked_count || 0 }} con CI)
             </p>
           </div>
         </div>
@@ -64,15 +79,17 @@
           <span class="text-2xl font-bold text-slate-800 dark:text-white mt-1 block">{{ extensions.length }}</span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Usuarios Online</span>
-          <span class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">{{ onlineExtensionsCount }}</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Con Push FCM / Online</span>
+          <span class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
+            {{ pushReadyCount }} <span class="text-xs font-normal text-slate-400">/ {{ onlineExtensionsCount }} SIP</span>
+          </span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
           <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Seleccionados</span>
           <span class="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1 block">{{ selectedExtensions.length }}</span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Total Comunicados</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Avisos Publicados</span>
           <span class="text-2xl font-bold text-slate-800 dark:text-white mt-1 block">{{ pagination.total || broadcasts.length }}</span>
         </div>
       </div>
@@ -86,36 +103,39 @@
           <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <h3 class="text-base font-semibold text-slate-800 dark:text-white flex items-center space-x-2">
               <Send class="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span>Nuevo Comunicado</span>
+              <span>Nuevo Aviso / Promoción</span>
             </h3>
             <span class="text-xs text-slate-500 dark:text-slate-400">
-              Extensión Emisora: <span class="font-bold text-purple-600 dark:text-purple-400">{{ form.source_extension || '1' }}</span>
+              Destino: <span class="font-bold text-purple-600 dark:text-purple-400">Pestaña Avisos (App)</span>
             </span>
           </div>
 
-          <!-- Título y Extensión Emisora -->
+          <!-- Título y Categoría -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="sm:col-span-2 space-y-1.5">
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Título / Asunto del Comunicado <span class="text-rose-500">*</span>
+                Título del Aviso <span class="text-rose-500">*</span>
               </label>
               <input
                 v-model="form.title"
                 type="text"
-                placeholder="Ej. Aviso de Guardia - Turno Mañana"
+                placeholder="Ej. Promoción Especial en Vuelos Nacionales"
                 class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
               />
             </div>
             <div class="space-y-1.5">
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Extensión Remitente
+                Categoría
               </label>
-              <input
-                v-model="form.source_extension"
-                type="text"
-                placeholder="1"
-                class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-              />
+              <select
+                v-model="form.category"
+                class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+              >
+                <option value="aviso">Aviso General</option>
+                <option value="promocion">Promoción</option>
+                <option value="alerta">Alerta Operativa</option>
+                <option value="vuelo">Estado de Vuelo</option>
+              </select>
             </div>
           </div>
 
@@ -135,20 +155,46 @@
             </div>
           </div>
 
-          <!-- Mensaje -->
+          <!-- Contenido del Aviso -->
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Mensaje SIP para Softphones <span class="text-rose-500">*</span>
+                Contenido del Aviso <span class="text-rose-500">*</span>
               </label>
               <span class="text-xs text-slate-400">{{ form.message.length }} / 2000 caracteres</span>
             </div>
             <textarea
               v-model="form.message"
               rows="4"
-              placeholder="Escribe el aviso que recibirán los operadores en sus softphones..."
+              placeholder="Escribe el contenido de la alerta, promoción o aviso que verán los usuarios en la pestaña Avisos..."
               class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
             ></textarea>
+          </div>
+
+          <!-- Botón de acción y opciones de entrega -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Botón de contacto al final del aviso
+              </label>
+              <input
+                v-model="form.cta_label"
+                type="text"
+                maxlength="80"
+                placeholder="Contactar con Agente de Ventas"
+                class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+            <div class="flex items-end pb-1">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                <input
+                  v-model="form.send_sip_copy"
+                  type="checkbox"
+                  class="rounded text-purple-600 focus:ring-purple-500 border-slate-300 dark:border-slate-600 w-3.5 h-3.5"
+                />
+                <span>Enviar copia adicional por SIP (softphones PC)</span>
+              </label>
+            </div>
           </div>
 
           <!-- Adjuntar Imagen -->
@@ -173,7 +219,7 @@
                 <span class="text-xs font-medium text-slate-600 dark:text-slate-300">
                   {{ uploadingImage ? 'Subiendo imagen...' : 'Haz clic para seleccionar o arrastra una imagen (JPG, PNG, WEBP)' }}
                 </span>
-                <span class="text-[11px] text-slate-400">Máximo 10 MB • Se generará enlace directo para softphones</span>
+                <span class="text-[11px] text-slate-400">Máximo 10 MB • Alojada en el hosting para carga rápida en la App</span>
               </div>
             </div>
 
@@ -212,7 +258,7 @@
               </div>
 
               <!-- Botones de Selección Rápida -->
-              <div class="flex items-center space-x-1.5 shrink-0">
+              <div class="flex items-center flex-wrap gap-1.5 shrink-0">
                 <button
                   type="button"
                   @click="selectAllExtensions"
@@ -222,10 +268,17 @@
                 </button>
                 <button
                   type="button"
+                  @click="selectPushExtensions"
+                  class="px-2 py-1 text-xs rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 text-sky-700 dark:text-sky-300 font-medium"
+                >
+                  Con Push ({{ pushReadyCount }})
+                </button>
+                <button
+                  type="button"
                   @click="selectOnlineExtensions"
                   class="px-2 py-1 text-xs rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 font-medium"
                 >
-                  Solo Online ({{ onlineExtensionsCount }})
+                  Online SIP ({{ onlineExtensionsCount }})
                 </button>
                 <button
                   type="button"
@@ -331,17 +384,27 @@
                   class="rounded text-purple-600 focus:ring-purple-500 border-slate-300 dark:border-slate-600 w-3.5 h-3.5 shrink-0"
                 />
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-1.5">
-                    <span
-                      :class="ext.online ? 'bg-emerald-500' : 'bg-slate-400'"
-                      class="w-2 h-2 rounded-full shrink-0"
-                      :title="ext.online ? 'Online' : 'Offline'"
-                    ></span>
-                    <span class="text-xs font-bold text-slate-800 dark:text-white truncate">
-                      {{ ext.name || `Usuario Ext. ${ext.extension}` }}
-                    </span>
+                  <div class="flex items-center justify-between gap-1">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span
+                        :class="ext.online ? 'bg-emerald-500' : 'bg-slate-400'"
+                        class="w-2 h-2 rounded-full shrink-0"
+                        :title="ext.online ? 'Online' : 'Offline'"
+                      ></span>
+                      <span class="text-xs font-bold text-slate-800 dark:text-white truncate">
+                        {{ ext.name || `Usuario Ext. ${ext.extension}` }}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      @click.stop.prevent="editUserCi(ext)"
+                      class="p-1 rounded text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition shrink-0 cursor-pointer"
+                      title="Asignar o editar N° de carnet (CI)"
+                    >
+                      <Edit3 class="w-3 h-3" />
+                    </button>
                   </div>
-                  <div class="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono truncate">
+                  <div class="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono flex-wrap">
                     <span
                       v-if="ext.ci"
                       class="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold"
@@ -350,6 +413,23 @@
                     </span>
                     <span class="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 font-semibold">
                       Ext {{ ext.extension }}
+                    </span>
+                    <span
+                      v-if="ext.email"
+                      :class="isCorporateEmail(ext.email)
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'"
+                      class="px-1.5 py-0.2 rounded font-sans font-bold"
+                      :title="ext.email"
+                    >
+                      {{ isCorporateEmail(ext.email) ? 'Corporativo' : 'Comercial' }}
+                    </span>
+                    <span
+                      v-if="ext.has_push"
+                      class="px-1.5 py-0.2 rounded bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-sans font-bold"
+                      title="Dispositivo con token Push FCM registrado"
+                    >
+                      Push
                     </span>
                     <span :class="ext.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 italic'">
                       {{ ext.online ? 'Activo' : 'Inactivo' }}
@@ -370,42 +450,56 @@
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
           <h3 class="text-base font-semibold text-slate-800 dark:text-white flex items-center space-x-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <Eye class="w-4 h-4 text-purple-600 dark:text-purple-400" />
-            <span>Vista Previa del Softphone</span>
+            <span>Vista Previa en App Móvil (Avisos)</span>
           </h3>
 
-          <!-- Mockup Visual de Pantalla de Softphone / Teléfono IP -->
-          <div class="bg-slate-950 rounded-2xl p-4 border-4 border-slate-800 shadow-xl text-slate-100 space-y-3 font-sans">
-            <!-- Barra superior del Softphone -->
+          <!-- Mockup Visual de Tarjeta en Pestaña Avisos de la App -->
+          <div class="bg-slate-950 rounded-3xl p-4 border-4 border-slate-800 shadow-xl text-slate-100 space-y-3 font-sans">
+            <!-- Barra superior de la App -->
             <div class="flex items-center justify-between pb-2 border-b border-slate-800 text-[11px] text-slate-400">
-              <span class="flex items-center space-x-1">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>SIP MESSAGE</span>
+              <span class="flex items-center space-x-1.5 font-semibold text-slate-200">
+                <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+                <span>TAMep • Avisos</span>
               </span>
-              <span>De: Ext {{ form.source_extension || '1' }}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                {{ categoryLabel(form.category) }}
+              </span>
             </div>
 
-            <!-- Cabecera del aviso -->
-            <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-800">
-              <span class="text-[10px] uppercase tracking-wider font-bold text-purple-400 block">
-                {{ form.title || 'COMUNICADO OFICIAL' }}
-              </span>
-              <p class="text-xs text-slate-200 mt-2 whitespace-pre-line leading-relaxed">
-                {{ form.message || 'El texto que escribas en el formulario se visualizará aquí en tiempo real tal como lo recibirá el softphone del operador.' }}
-              </p>
+            <!-- Tarjeta del Aviso -->
+            <div class="bg-slate-900 rounded-2xl overflow-hidden border border-slate-800">
+              <!-- Imagen destacada -->
+              <div v-if="form.image_url || form.local_preview" class="bg-black/40 border-b border-slate-800">
+                <img :src="imagePreviewUrl" alt="Imagen del aviso" class="w-full max-h-44 object-cover" />
+              </div>
 
-              <!-- Vista previa de imagen dentro del mockup -->
-              <div v-if="form.image_url || form.local_preview" class="mt-3 rounded-lg overflow-hidden border border-slate-800 bg-black/40">
-                <img :src="imagePreviewUrl" alt="Adjunto" class="w-full max-h-40 object-cover" />
-                <span class="text-[10px] text-slate-400 p-1.5 block bg-slate-950/80 truncate font-mono">
-                  📷 {{ form.image_url || 'Cargando archivo...' }}
-                </span>
+              <div class="p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between text-[10px] text-slate-400">
+                  <span class="font-semibold text-purple-300 uppercase tracking-wider">{{ categoryLabel(form.category) }}</span>
+                  <span>Ahora</span>
+                </div>
+
+                <h4 class="text-sm font-bold text-white leading-snug">
+                  {{ form.title || 'Título del Aviso o Promoción' }}
+                </h4>
+
+                <p class="text-xs text-slate-300 whitespace-pre-line leading-relaxed">
+                  {{ form.message || 'El contenido que redactes aparecerá en la pestaña Avisos de la aplicación móvil junto con la imagen y el botón para iniciar conversación con un agente de ventas.' }}
+                </p>
+
+                <!-- Botón CTA al final del aviso -->
+                <div class="pt-2 border-t border-slate-800">
+                  <div class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 text-white text-xs font-bold text-center shadow-sm">
+                    {{ form.cta_label || 'Contactar con Agente de Ventas' }}
+                  </div>
+                </div>
               </div>
             </div>
 
             <!-- Resumen de Destinatarios -->
             <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-              <span>Destinatarios:</span>
-              <span class="font-bold text-white">{{ selectedExtensions.length }} operadores</span>
+              <span>Destinatarios seleccionados:</span>
+              <span class="font-bold text-white">{{ selectedExtensions.length }} usuario(s)</span>
             </div>
           </div>
 
@@ -417,11 +511,11 @@
           >
             <Loader2 v-if="sending" class="w-4 h-4 animate-spin" />
             <Send v-else class="w-4 h-4" />
-            <span>{{ sending ? 'Despachando a Issabel...' : `Emitir a ${selectedExtensions.length} Extensión(es)` }}</span>
+            <span>{{ sending ? 'Publicando Aviso...' : `Publicar Aviso a ${selectedExtensions.length} Usuario(s)` }}</span>
           </button>
 
           <p class="text-[11px] text-slate-400 text-center leading-normal">
-            El mensaje se enviará por Asterisk AMI de forma instantánea a los softphones activos.
+            El aviso se publica en el hosting para todos los destinatarios (estén conectados o no) y envía notificación Push FCM en tiempo real.
           </p>
         </div>
       </div>
@@ -480,8 +574,18 @@
                 {{ formatDate(b.created_at) }}
               </td>
               <td class="py-3 px-4">
-                <span class="font-bold text-slate-800 dark:text-white block">{{ b.title }}</span>
-                <span class="text-[11px] text-slate-400">De Ext: {{ b.source_extension }}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-800 dark:text-white">{{ b.title }}</span>
+                  <span
+                    v-if="b.category"
+                    class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300"
+                  >
+                    {{ categoryLabel(b.category) }}
+                  </span>
+                </div>
+                <span class="text-[11px] text-slate-400">
+                  {{ b.read_count !== undefined ? `Leídos: ${b.read_count} • Chats iniciados: ${b.chat_started_count || 0}` : `De Ext: ${b.source_extension}` }}
+                </span>
               </td>
               <td class="py-3 px-4 max-w-xs truncate" :title="b.message">
                 {{ b.message }}
@@ -608,7 +712,8 @@
                   <tr>
                     <th class="py-2.5 px-3">Usuario</th>
                     <th class="py-2.5 px-3">Estado</th>
-                    <th class="py-2.5 px-3">Respuesta de Asterisk</th>
+                    <th class="py-2.5 px-3">Interacción App</th>
+                    <th class="py-2.5 px-3">Detalle de Entrega</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -626,8 +731,18 @@
                       >
                         <Check v-if="r.status === 'sent'" class="w-3 h-3 mr-0.5" />
                         <X v-else class="w-3 h-3 mr-0.5" />
-                        <span>{{ r.status === 'sent' ? 'Entregado' : 'Fallido' }}</span>
+                        <span>{{ r.status === 'sent' ? 'Publicado' : 'Fallido' }}</span>
                       </span>
+                    </td>
+                    <td class="py-2.5 px-3 whitespace-nowrap">
+                      <div class="flex flex-col gap-0.5 text-[10px]">
+                        <span :class="r.read_at ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-400'">
+                          {{ r.read_at ? 'Leído' : 'Sin leer' }}
+                        </span>
+                        <span v-if="r.chat_started_at" class="text-purple-600 dark:text-purple-400 font-bold">
+                          Inició Chat Ventas
+                        </span>
+                      </div>
                     </td>
                     <td class="py-2.5 px-3 text-slate-500 text-[11px] break-words whitespace-normal max-w-sm">
                       {{ r.response_message || '-' }}
@@ -659,7 +774,7 @@ import api from '@/api/client';
 import Swal from 'sweetalert2';
 import {
   Headphones, Users, Send, Upload, RefreshCw, Eye, Search,
-  Trash2, ExternalLink, Loader2, Check, X, RotateCcw, FileText
+  Trash2, ExternalLink, Loader2, Check, X, RotateCcw, FileText, Edit3
 } from 'lucide-vue-next';
 
 // 1. Estado del Servidor Issabel
@@ -673,6 +788,9 @@ const serverStatus = ref({
   message: '',
   error_type: null,
   diagnostic: null,
+  fcm_configured: false,
+  push_ready_count: 0,
+  ci_linked_count: 0,
 });
 const loadingStatus = ref(false);
 
@@ -687,6 +805,9 @@ const pdfFilterState = ref(null);
 // 3. Formulario
 const form = ref({
   title: '',
+  category: 'aviso',
+  cta_label: 'Contactar con Agente de Ventas',
+  send_sip_copy: false,
   source_extension: '1',
   message: '',
   image_url: '',
@@ -697,6 +818,16 @@ const form = ref({
   local_preview: '',
   rcs_xml: '',
 });
+
+function categoryLabel(cat) {
+  const map = {
+    aviso: 'Aviso',
+    promocion: 'Promoción',
+    alerta: 'Alerta',
+    vuelo: 'Vuelo',
+  };
+  return map[cat] || 'Aviso';
+}
 
 const imagePreviewUrl = computed(() => {
   if (form.value.local_preview) return form.value.local_preview;
@@ -719,34 +850,34 @@ const pagination = ref({
 // Plantillas Rápidas
 const quickTemplates = [
   {
-    label: 'Aviso Urgente',
-    title: 'Aviso Urgente Call Center',
-    message: 'ATENCIÓN AGENTES: Comunicado de carácter urgente para todo el personal de guardia en call center.',
+    label: 'Promoción TAMep',
+    category: 'promocion',
+    title: 'Promoción Especial TAMep',
+    message: 'Aprovecha nuestras tarifas promocionales en vuelos nacionales. Consulta destinos, fechas y disponibilidad directamente con un agente de ventas.',
   },
   {
     label: 'Vuelo Demorado',
-    title: 'Alerta Operativa: Vuelo Demorado',
-    message: 'Estimados agentes, el vuelo programado para hoy presenta una demora de itinerario. Por favor priorizar la atención de pasajeros afectados.',
+    category: 'vuelo',
+    title: 'Aviso de Itinerario: Vuelo Demorado',
+    message: 'Estimado pasajero, le informamos que el vuelo programado para hoy presenta una demora de itinerario. Si requiere asistencia o reprogramación, contáctese con nuestro equipo.',
   },
   {
-    label: 'Reunión Operativa',
-    title: 'Convocatoria: Reunión Operativa',
-    message: 'Se solicita la presencia de todos los operadores en la sala de coordinación a las 15:00 horas.',
+    label: 'Alerta Operativa',
+    category: 'alerta',
+    title: 'Alerta Importante TAMep',
+    message: 'Comunicamos a nuestros pasajeros una actualización importante en nuestras operaciones de vuelo. Ante cualquier consulta estamos a su disposición.',
   },
   {
-    label: 'Promoción TAMep',
-    title: 'Promoción Especial TAMep',
-    message: 'Aprovecha nuestras tarifas promocionales en vuelos nacionales. Consulta destinos y disponibilidad en tamep.bo o por nuestros canales oficiales.',
+    label: 'Nuevo Destino / Ruta',
+    category: 'promocion',
+    title: 'Nuevos Itinerarios Disponibles',
+    message: 'Ya puedes consultar y reservar tus pasajes en nuestras rutas habilitadas de la semana. Escribe a un agente de ventas para cotizar tu viaje.',
   },
   {
     label: 'Notificación General',
-    title: 'Notificación Importante TAMep',
+    category: 'aviso',
+    title: 'Notificación Oficial TAMep',
     message: 'Estimado usuario, le comunicamos una actualización importante respecto a su servicio con TAMep. Ante cualquier consulta estamos a su disposición.',
-  },
-  {
-    label: 'Cambio de Turno',
-    title: 'Novedades de Cambio de Turno',
-    message: 'Recordatorio para el pase de guardia: verificar bandejas de pendientes y registrar las novedades antes de cerrar sesión.',
   },
 ];
 
@@ -755,8 +886,17 @@ const onlineExtensionsCount = computed(() => {
   return extensions.value.filter(e => e.online).length;
 });
 
+const pushReadyCount = computed(() => {
+  const fromList = extensions.value.filter(e => e.has_push).length;
+  return fromList > 0 ? fromList : (serverStatus.value.push_ready_count || 0);
+});
+
 function normalizeCi(value) {
   return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function isCorporateEmail(email) {
+  return /^[a-z0-9._%+-]+@tamep(\.[a-z0-9.-]+)?$/i.test(String(email || '').trim());
 }
 
 const filteredExtensions = computed(() => {
@@ -774,6 +914,7 @@ const filteredExtensions = computed(() => {
     (e.ci || '').toLowerCase().includes(q) ||
     (qNorm && normalizeCi(e.ci).includes(qNorm)) ||
     (e.name || '').toLowerCase().includes(q) ||
+    (e.email || '').toLowerCase().includes(q) ||
     (e.extension || '').toLowerCase().includes(q)
   );
 });
@@ -877,9 +1018,49 @@ function clearPdfCiFilter() {
   selectOnlineExtensions();
 }
 
+async function editUserCi(ext) {
+  const result = await Swal.fire({
+    title: 'Vincular Carnet (CI)',
+    html: `<p class="text-xs text-slate-600 mb-2">Usuario: <strong>${ext.name || 'Ext ' + ext.extension}</strong> (Ext ${ext.extension})</p>`,
+    input: 'text',
+    inputValue: ext.ci || '',
+    inputPlaceholder: 'Ej: 6789123 o 6789123-1A',
+    showCancelButton: true,
+    confirmButtonColor: '#7c3aed',
+    cancelButtonColor: '#64748b',
+    confirmButtonText: 'Guardar CI',
+    cancelButtonText: 'Cancelar',
+  });
+
+  if (!result.isConfirmed) return;
+
+  try {
+    const res = await api.put(`/admin/callcenter/devices/${encodeURIComponent(ext.extension)}`, {
+      ci: (result.value || '').trim(),
+      display_name: ext.name || null,
+    });
+    if (res.data?.success) {
+      ext.ci = res.data.device?.ci || '';
+      Swal.fire({
+        icon: 'success',
+        title: 'CI actualizado',
+        text: ext.ci ? `Carnet ${ext.ci} vinculado a ${ext.name}.` : `Se quitó el CI de ${ext.name}.`,
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    }
+  } catch (err) {
+    Swal.fire('Error', err.response?.data?.message || 'No se pudo guardar el CI.', 'error');
+  }
+}
+
 // Métodos de Selección (respetan el filtro por PDF o búsqueda por CI/nombre si está activo)
 function selectAllExtensions() {
   selectedExtensions.value = filteredExtensions.value.map(e => e.extension);
+}
+
+function selectPushExtensions() {
+  selectedExtensions.value = filteredExtensions.value.filter(e => e.has_push).map(e => e.extension);
 }
 
 function selectOnlineExtensions() {
@@ -893,6 +1074,9 @@ function clearSelectedExtensions() {
 function applyTemplate(tpl) {
   form.value.title = tpl.title;
   form.value.message = tpl.message;
+  if (tpl.category) {
+    form.value.category = tpl.category;
+  }
 }
 
 // Carga de Datos y Diagnóstico de Conexión
@@ -911,6 +1095,9 @@ async function fetchServerStatus(manual = false) {
         message: res.data.message || '',
         error_type: res.data.error_type || null,
         diagnostic: res.data.diagnostic || null,
+        fcm_configured: !!res.data.fcm_configured,
+        push_ready_count: Number(res.data.push_ready_count || 0),
+        ci_linked_count: Number(res.data.ci_linked_count || 0),
       };
       form.value.source_extension = res.data.source_extension || '1';
 
@@ -988,7 +1175,7 @@ function showConnectionDetails() {
             <p class="mt-1 font-mono text-xs">${serverStatus.value.message || 'No se pudo conectar a Asterisk AMI.'}</p>
           </div>
           <div class="bg-amber-50 dark:bg-amber-950/40 p-3.5 rounded-xl border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
-            <p class="font-bold mb-1">💡 Diagnóstico y solución:</p>
+            <p class="font-bold mb-1">Diagnóstico y solución:</p>
             <p>${serverStatus.value.diagnostic || 'Revisa la consola del navegador (tecla F12) para ver los registros técnicos completos.'}</p>
           </div>
           <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl font-mono text-xs text-slate-500">
@@ -1009,9 +1196,13 @@ async function fetchExtensions() {
     if (res.data?.success) {
       extensions.value = res.data.extensions || [];
       console.log(`%c[CALL CENTER EXTENSIONES] ${extensions.value.length} extensiones cargadas (${onlineExtensionsCount.value} online)`, 'color:#059669;font-weight:bold;');
-      // Si no hay extensiones seleccionadas y hay online, preseleccionar online
+      // Si no hay destinatarios seleccionados, preseleccionar usuarios con Push o todos los disponibles
       if (selectedExtensions.value.length === 0) {
-        selectOnlineExtensions();
+        if (pushReadyCount.value > 0) {
+          selectPushExtensions();
+        } else if (extensions.value.length > 0) {
+          selectAllExtensions();
+        }
       }
     }
   } catch (err) {
@@ -1100,8 +1291,8 @@ async function submitBroadcast() {
   }
 
   const result = await Swal.fire({
-    title: 'Confirmar identidad para emitir',
-    text: `Se enviará el comunicado a ${selectedExtensions.value.length} usuario(s) desde la Extensión ${form.value.source_extension}. Ingresa tu contraseña para autorizar el envío.`,
+    title: 'Confirmar identidad para publicar',
+    text: `Se publicará el aviso a ${selectedExtensions.value.length} usuario(s) en la pestaña Avisos de la App Móvil${form.value.send_sip_copy ? ' (con copia adicional por SIP)' : ''}. Ingresa tu contraseña para autorizar el envío.`,
     icon: 'question',
     input: 'password',
     inputPlaceholder: 'Ingresa tu contraseña actual',
@@ -1119,7 +1310,7 @@ async function submitBroadcast() {
     showCancelButton: true,
     confirmButtonColor: '#7c3aed',
     cancelButtonColor: '#64748b',
-    confirmButtonText: `Autorizar y emitir (${selectedExtensions.value.length})`,
+    confirmButtonText: `Autorizar y publicar (${selectedExtensions.value.length})`,
     cancelButtonText: 'Cancelar',
     reverseButtons: true,
   });
@@ -1137,6 +1328,9 @@ async function submitBroadcast() {
 
     const res = await api.post('/admin/callcenter/send', {
       title: form.value.title.trim(),
+      category: form.value.category || 'aviso',
+      cta_label: (form.value.cta_label || 'Contactar con Agente de Ventas').trim(),
+      send_sip_copy: !!form.value.send_sip_copy,
       message: form.value.message.trim(),
       extensions: selectedExtensions.value,
       extension_names: extensionNamesMap,
@@ -1173,7 +1367,7 @@ async function submitBroadcast() {
       } else {
         await Swal.fire({
           icon: 'success',
-          title: '¡Comunicado Emitido!',
+          title: 'Aviso publicado correctamente',
           text: res.data.message,
           confirmButtonColor: '#7c3aed',
         });

@@ -121,13 +121,22 @@
 
             <div class="truncate">
               <div class="font-semibold text-xs text-slate-800 dark:text-slate-100 truncate flex items-center gap-1.5">
-                <span>{{ conv.contact_name || (conv.channel === 'web' ? 'Visitante Web' : formatPhone(conv.phone)) }}</span>
+                <span>{{ conv.contact_name || (conv.channel === 'web' ? 'Visitante Web' : conv.channel === 'app' ? 'Usuario App' : formatPhone(conv.phone)) }}</span>
                 <span v-if="conv.channel === 'web'" class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                   Web
                 </span>
+                <span v-else-if="conv.channel === 'app'" class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                  App
+                </span>
               </div>
-              <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                {{ conv.channel === 'web' ? (conv.session_data?.contact_phone ? ('Tel: ' + conv.session_data.contact_phone) : 'Chat Web') : ('+' + conv.phone) }}
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                {{
+                  conv.channel === 'web'
+                    ? (conv.session_data?.contact_phone ? ('Tel: ' + conv.session_data.contact_phone) : 'Chat Web')
+                    : conv.channel === 'app'
+                      ? (conv.session_data?.ci ? ('CI: ' + conv.session_data.ci) : (conv.session_data?.contact_phone ? ('Tel: ' + conv.session_data.contact_phone) : ('Ext: ' + (conv.session_data?.extension || conv.phone.replace(/^app_/, '')))))
+                      : ('+' + conv.phone)
+                }}
               </div>
             </div>
           </div>

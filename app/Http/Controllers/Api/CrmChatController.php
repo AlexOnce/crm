@@ -5,14 +5,17 @@ namespace App\Http\Controllers\Api;
 use App\Events\ChatMessageSent;
 use App\Events\ConversationUpdated;
 use App\Http\Controllers\Controller;
+use App\Models\AppDevice;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Services\BroadcastHelper;
 use App\Services\ChatbotEngineService;
+use App\Services\FirebaseFcmService;
 use App\Services\MetaWhatsAppService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -94,7 +97,7 @@ class CrmChatController extends Controller
     /**
      * Asignar la conversación al agente actual
      */
-    public function take(Request $request, Conversation $conversation): JsonResponse
+    public function take(Request $request, Conversation $conversation, FirebaseFcmService $fcmService): JsonResponse
     {
         $conversation->update([
             'assigned_user_id' => $request->user()->id,
@@ -107,6 +110,16 @@ class CrmChatController extends Controller
 
         $freshConv = $conversation->fresh(['assignedUser', 'latestLead']);
         BroadcastHelper::safeBroadcast(new ConversationUpdated($freshConv, 'taken'));
+
+        if ($conversation->channel === 'app') {
+            $agentLabel = $request->user()?->name ?: 'Agente de Ventas TAMep';
+            $this->notifyAppDeviceOfChatUpdate(
+                $fcmService,
+                $freshConv,
+                'Agente conectado',
+                "{$agentLabel} tomó tu consulta en Venta de Pasajes."
+            );
+        }
 
         return response()->json([
             'success' => true,
@@ -156,7 +169,7 @@ class CrmChatController extends Controller
     /**
      * El agente envía un mensaje en tiempo real al pasajero
      */
-    public function replyToCustomer(Request $request, Conversation $conversation, MetaWhatsAppService $whatsapp): JsonResponse
+    public function replyToCustomer(Request $request, Conversation $conversation, MetaWhatsAppService $whatsapp, FirebaseFcmService $fcmService): JsonResponse
     {
         $validated = $request->validate([
             'message' => 'nullable|string',
@@ -221,9 +234,18 @@ class CrmChatController extends Controller
         // Emitir mensaje en vivo vía WebSockets
         BroadcastHelper::safeBroadcast(new ChatMessageSent($message, $conversation->id, $conversation));
 
-        // 3. Enviar a través de Meta WhatsApp Cloud API si es canal WhatsApp
+        // 3. Enviar según el canal de origen (WhatsApp Cloud API o Push FCM para App Móvil)
         $sent = true;
-        if ($conversation->channel !== 'web') {
+        if ($conversation->channel === 'app') {
+            $agentLabel = $request->user()?->name ?: 'Agente de Ventas TAMep';
+            $this->notifyAppDeviceOfChatUpdate(
+                $fcmService,
+                $conversation,
+                "Mensaje de {$agentLabel}",
+                Str::limit($messageText, 180),
+                $mediaType === 'image' ? $mediaUrl : null
+            );
+        } elseif ($conversation->channel !== 'web') {
             if (! empty($conversation->session_data['phone_number_id'])) {
                 $whatsapp->setPhoneNumberId($conversation->session_data['phone_number_id']);
             }
@@ -249,12 +271,20 @@ class CrmChatController extends Controller
     /**
      * Cerrar atención humana y devolver el control al bot
      */
-    public function releaseToBot(Conversation $conversation, MetaWhatsAppService $whatsapp): JsonResponse
+    public function releaseToBot(Conversation $conversation, MetaWhatsAppService $whatsapp, FirebaseFcmService $fcmService): JsonResponse
     {
+        $preservedSession = [];
+        if ($conversation->channel === 'app') {
+            $preservedSession = array_intersect_key(
+                $conversation->session_data ?? [],
+                array_flip(['extension', 'ci', 'contact_phone', 'passenger_name'])
+            );
+        }
+
         $conversation->update([
             'status' => 'bot_active',
             'current_state' => 'MENU_PRINCIPAL',
-            'session_data' => [],
+            'session_data' => $preservedSession,
             'last_interaction_at' => now(),
         ]);
 
@@ -270,7 +300,14 @@ class CrmChatController extends Controller
         BroadcastHelper::safeBroadcast(new ChatMessageSent($farewellMsg, $conversation->id, $conversation));
         BroadcastHelper::safeBroadcast(new ConversationUpdated($conversation, 'released'));
 
-        if ($conversation->channel !== 'web') {
+        if ($conversation->channel === 'app') {
+            $this->notifyAppDeviceOfChatUpdate(
+                $fcmService,
+                $conversation,
+                'Atención finalizada',
+                'Tu consulta fue finalizada por el ejecutivo de ventas. Puedes escribir MENU cuando gustes.'
+            );
+        } elseif ($conversation->channel !== 'web') {
             $whatsapp->sendMessage($conversation->phone, $farewell);
         }
 
@@ -278,6 +315,47 @@ class CrmChatController extends Controller
             'success' => true,
             'message' => 'Conversación devuelta al bot correctamente.',
         ]);
+    }
+
+    /**
+     * Envía una notificación Push FCM al dispositivo Android/iOS para sincronización instantánea del chat.
+     */
+    protected function notifyAppDeviceOfChatUpdate(
+        FirebaseFcmService $fcmService,
+        Conversation $conversation,
+        string $title,
+        string $body,
+        ?string $imageUrl = null
+    ): void {
+        if (! $fcmService->isConfigured() || ! Schema::hasTable('app_devices')) {
+            return;
+        }
+
+        $ext = $conversation->session_data['extension'] ?? null;
+        if (! $ext && str_starts_with((string) $conversation->phone, 'app_')) {
+            $ext = substr((string) $conversation->phone, 4);
+        }
+        if (! $ext) {
+            return;
+        }
+
+        $device = AppDevice::where('extension', $ext)->where('is_active', true)->first();
+        if (! $device || empty($device->fcm_token)) {
+            return;
+        }
+
+        $fcmService->sendToToken(
+            $device->fcm_token,
+            $title,
+            $body,
+            $imageUrl,
+            [
+                'type' => 'tamep_chat',
+                'action' => 'open_chat',
+                'conversation_id' => $conversation->id,
+                'extension' => $ext,
+            ]
+        );
     }
 
     /**

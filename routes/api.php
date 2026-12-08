@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AgentManagementController;
+use App\Http\Controllers\Api\AppDeviceController;
+use App\Http\Controllers\Api\AppMobileController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CallCenterBroadcastController;
 use App\Http\Controllers\Api\CrmChatController;
@@ -46,6 +48,26 @@ Route::prefix('webchat')->middleware([\App\Http\Middleware\VerifyWebChatOrigin::
     Route::get('/messages', [WebChatController::class, 'getMessages'])->middleware('throttle:60,1');
     Route::post('/contact', [WebChatController::class, 'updateContact'])->middleware('throttle:15,1');
     Route::post('/close', [WebChatController::class, 'closeSession'])->middleware('throttle:15,1');
+});
+
+/*
+|--------------------------------------------------------------------------
+| API Aplicación Móvil TAMep (Dispositivo, Bandeja Avisos y Chat Ventas)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('app')->group(function () {
+    Route::post('/register-device', [AppDeviceController::class, 'register'])->middleware('throttle:30,1');
+    Route::post('/update-fcm-token', [AppDeviceController::class, 'updateFcmToken'])->middleware('throttle:30,1');
+
+    // Bandeja de Avisos, Promociones y Alertas (100% desde Hosting)
+    Route::get('/notices', [AppMobileController::class, 'notices'])->middleware('throttle:60,1');
+    Route::post('/notices/{broadcast}/read', [AppMobileController::class, 'markNoticeRead'])->middleware('throttle:60,1');
+
+    // Chat "Venta de Pasajes" conectado a Agentes CRM (incluye salto directo desde un Aviso)
+    Route::post('/chat/init', [AppMobileController::class, 'initChat'])->middleware('throttle:30,1');
+    Route::post('/chat/start-from-notice', [AppMobileController::class, 'startChatFromNotice'])->middleware('throttle:30,1');
+    Route::post('/chat/message', [AppMobileController::class, 'sendChatMessage'])->middleware('throttle:60,1');
+    Route::get('/chat/messages', [AppMobileController::class, 'getChatMessages'])->middleware('throttle:60,1');
 });
 
 /*
@@ -137,10 +159,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('/bot-messages/{botMessage}', [AdminDashboardController::class, 'updateBotMessage']);
         Route::post('/bot-messages/{botMessage}/restore', [AdminDashboardController::class, 'restoreBotMessage']);
 
-        // Avisos Call Center (Integración Issabel PBX / Asterisk)
+        // Avisos Call Center (Integración Issabel PBX / Asterisk + Push Móvil FCM)
         Route::prefix('callcenter')->group(function () {
             Route::get('/status', [CallCenterBroadcastController::class, 'status']);
             Route::get('/extensions', [CallCenterBroadcastController::class, 'extensions']);
+            Route::put('/devices/{extension}', [AppDeviceController::class, 'upsertByAdmin']);
             Route::post('/upload-image', [CallCenterBroadcastController::class, 'uploadImage']);
             Route::post('/send', [CallCenterBroadcastController::class, 'send'])->middleware('throttle:10,10');
             Route::get('/broadcasts', [CallCenterBroadcastController::class, 'index']);

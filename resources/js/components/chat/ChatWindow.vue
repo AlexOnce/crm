@@ -30,13 +30,26 @@
           </div>
           <div class="min-w-0 flex flex-col justify-center">
             <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate flex items-center gap-2">
-              <span>{{ chatStore.activeConversation.contact_name || (chatStore.activeConversation.channel === 'web' ? 'Visitante Web' : 'Pasajero de WhatsApp') }}</span>
+              <span>{{ chatStore.activeConversation.contact_name || (chatStore.activeConversation.channel === 'web' ? 'Visitante Web' : chatStore.activeConversation.channel === 'app' ? 'Usuario App TAMep' : 'Pasajero de WhatsApp') }}</span>
               <span v-if="chatStore.activeConversation.channel === 'web'" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 Web
               </span>
+              <span v-else-if="chatStore.activeConversation.channel === 'app'" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                App Móvil
+              </span>
             </h3>
             <div class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex items-center gap-2 truncate">
-              <span>{{ chatStore.activeConversation.channel === 'web' ? (chatStore.activeConversation.session_data?.contact_phone ? ('Tel: ' + chatStore.activeConversation.session_data.contact_phone) : 'Sesión Web en Vivo') : ('+' + chatStore.activeConversation.phone) }}</span>
+              <span>{{
+                chatStore.activeConversation.channel === 'web'
+                  ? (chatStore.activeConversation.session_data?.contact_phone ? ('Tel: ' + chatStore.activeConversation.session_data.contact_phone) : 'Sesión Web en Vivo')
+                  : chatStore.activeConversation.channel === 'app'
+                    ? ([
+                        chatStore.activeConversation.session_data?.ci ? ('CI: ' + chatStore.activeConversation.session_data.ci) : null,
+                        chatStore.activeConversation.session_data?.contact_phone ? ('Tel: ' + chatStore.activeConversation.session_data.contact_phone) : null,
+                        chatStore.activeConversation.session_data?.extension ? ('Ext: ' + chatStore.activeConversation.session_data.extension) : null,
+                      ].filter(Boolean).join(' • ') || 'App Móvil TAMep')
+                    : ('+' + chatStore.activeConversation.phone)
+              }}</span>
               <ChatReferralBadge :conversation="chatStore.activeConversation" />
             </div>
           </div>

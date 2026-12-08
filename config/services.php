@@ -88,4 +88,12 @@ return [
         'bridge_url' => env('ISSABEL_BRIDGE_URL', 'https://callcenter.tamep.bo/ami_bridge.php'),
     ],
 
+    'fcm' => [
+        'credentials_path' => env('FCM_CREDENTIALS_PATH', 'storage/app/firebase/service-account.json'),
+    ],
+
+    'app_sync' => [
+        'api_key' => env('APP_SYNC_API_KEY', ''),
+    ],
+
 ];

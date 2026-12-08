@@ -15,14 +15,19 @@ class CallCenterRecipient extends Model
         'extension',
         'extension_name',
         'status',
+        'delivery_channel',
         'response_message',
         'sent_at',
+        'read_at',
+        'chat_started_at',
     ];
 
     protected function casts(): array
     {
         return [
             'sent_at' => 'datetime',
+            'read_at' => 'datetime',
+            'chat_started_at' => 'datetime',
         ];
     }
 
