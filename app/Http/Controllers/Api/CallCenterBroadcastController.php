@@ -86,6 +86,9 @@ class CallCenterBroadcastController extends Controller
         $enrichedByExt = [];
         $pushReadyCount = 0;
         $ciLinkedCount = 0;
+        $passengerCount = 0;
+        $corporateCount = 0;
+        $hasUserTypeCol = Schema::hasTable('app_devices') && Schema::hasColumn('app_devices', 'user_type');
 
         // 1. Procesar usuarios presentes en Issabel y enriquecer con app_devices
         foreach ($peers as $peer) {
@@ -102,17 +105,24 @@ class CallCenterBroadcastController extends Controller
             if (($resolvedName === '' || str_starts_with($resolvedName, 'Usuario Ext.')) && ! empty($device?->display_name)) {
                 $resolvedName = $device->display_name;
             }
+            $resolvedEmail = $device?->email ?: ($peer['email'] ?? null);
+            $userType = AppDevice::inferUserType(
+                $ext,
+                $resolvedEmail,
+                $hasUserTypeCol ? ($device?->user_type ?: null) : null
+            );
             $hasPush = ! empty($device?->fcm_token);
 
             $enrichedByExt[$ext] = array_merge($peer, [
                 'extension' => $ext,
+                'user_type' => $userType,
                 'name' => $resolvedName !== '' ? $resolvedName : "Usuario Ext. {$ext}",
                 'ci' => $resolvedCi,
                 'has_push' => $hasPush,
                 'app_registered' => $device !== null,
                 'platform' => $device?->platform,
                 'phone' => $device?->phone,
-                'email' => $device?->email,
+                'email' => $resolvedEmail,
                 'last_seen_at' => $device?->last_seen_at?->toIso8601String(),
             ]);
         }
@@ -124,8 +134,15 @@ class CallCenterBroadcastController extends Controller
                 continue;
             }
 
+            $userType = AppDevice::inferUserType(
+                $extKey,
+                $device->email,
+                $hasUserTypeCol ? ($device->user_type ?: null) : null
+            );
+
             $enrichedByExt[$extKey] = [
                 'extension' => $extKey,
+                'user_type' => $userType,
                 'name' => $device->display_name ?: "Usuario App ({$extKey})",
                 'ci' => trim((string) ($device->ci ?? '')),
                 'online' => false,
@@ -158,6 +175,11 @@ class CallCenterBroadcastController extends Controller
             if (! empty($item['ci'])) {
                 $ciLinkedCount++;
             }
+            if (($item['user_type'] ?? 'passenger') === 'corporate') {
+                $corporateCount++;
+            } else {
+                $passengerCount++;
+            }
         }
 
         $onlineCount = count(array_filter($enriched, fn ($p) => ! empty($p['online'])));
@@ -166,6 +188,8 @@ class CallCenterBroadcastController extends Controller
             'success' => true,
             'extensions' => $enriched,
             'total' => count($enriched),
+            'passenger_count' => $passengerCount,
+            'corporate_count' => $corporateCount,
             'online_count' => $onlineCount,
             'push_ready_count' => $pushReadyCount,
             'ci_linked_count' => $ciLinkedCount,
@@ -174,7 +198,6 @@ class CallCenterBroadcastController extends Controller
 
     /**
      * Sube una imagen para el aviso y la aloja directamente en el hosting público del CRM.
-     * Opcionalmente genera RCS XML si el servidor HFT está disponible para copias SIP.
      */
     public function uploadImage(Request $request): JsonResponse
     {
@@ -185,36 +208,9 @@ class CallCenterBroadcastController extends Controller
         $file = $request->file('image');
         $filename = 'aviso_'.date('Ymd_His').'_'.uniqid().'.'.$file->getClientOriginalExtension();
 
-        // 1. Almacenamiento principal en el hosting CRM (URL HTTPS confiable para la App y Push FCM)
+        // Almacenamiento en el hosting CRM (URL HTTPS confiable para la App y Push FCM)
         $path = $file->storeAs('callcenter', $filename, 'public');
-        $localFullPath = storage_path('app/public/'.$path);
         $hostingImageUrl = asset('storage/'.$path);
-
-        // 2. Opcional: espejo a HFT solo si se requiere envío secundario por SIP
-        $rcsXml = null;
-        $hftUrl = trim((string) config('services.issabel.hft_url', ''));
-        if ($hftUrl !== '') {
-            try {
-                $ch = curl_init($hftUrl);
-                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($ch, CURLOPT_POST, true);
-                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-                curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-                curl_setopt($ch, CURLOPT_POSTFIELDS, [
-                    'file' => new \CURLFile($localFullPath, $file->getMimeType(), $file->getClientOriginalName()),
-                ]);
-                $response = curl_exec($ch);
-                $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                curl_close($ch);
-
-                if ($httpCode === 200 && ! empty($response) && str_contains($response, '<file xmlns=')) {
-                    $rcsXml = trim($response);
-                }
-            } catch (\Throwable $e) {
-                Log::info('HFT mirror omitido (imagen disponible en hosting CRM): '.$e->getMessage());
-            }
-        }
 
         return response()->json([
             'success' => true,
@@ -224,24 +220,23 @@ class CallCenterBroadcastController extends Controller
             'image_size' => $file->getSize(),
             'image_mime' => $file->getMimeType(),
             'image_name' => $file->getClientOriginalName(),
-            'rcs_xml' => $rcsXml,
         ]);
     }
 
     /**
-     * Publica un Aviso / Promoción / Alerta desde el hosting CRM hacia la bandeja "Avisos" de la App Móvil
-     * y dispara notificación Push FCM en tiempo real (esté conectado o no en SIP).
-     * Opcionalmente envía una copia por SIP si send_sip_copy = true.
+     * Publica un Aviso / Promoción / Alerta desde el hosting CRM exclusivamente hacia la bandeja
+     * "Avisos / Anuncios" de la App Móvil y dispara notificación Push FCM en tiempo real.
+     * No envía copias SIP MESSAGE para evitar que las alertas aparezcan como chats en cuentas corporativas.
      */
-    public function send(Request $request, IssabelAmiService $amiService, FirebaseFcmService $fcmService): JsonResponse
+    public function send(Request $request, FirebaseFcmService $fcmService): JsonResponse
     {
         $validated = $request->validate([
             'title' => 'required|string|max:150',
             'category' => 'nullable|string|in:aviso,promocion,alerta,vuelo',
+            'target_audience' => 'nullable|string|in:passenger,corporate,mixed',
             'message' => 'required|string|max:2000',
             'cta_label' => 'nullable|string|max:80',
             'target_all' => 'nullable|boolean',
-            'send_sip_copy' => 'nullable|boolean',
             'extensions' => 'required|array|min:1',
             'extensions.*' => 'required|string|max:30',
             'extension_names' => 'nullable|array',
@@ -252,7 +247,6 @@ class CallCenterBroadcastController extends Controller
             'image_size' => 'nullable|integer',
             'image_mime' => 'nullable|string|max:50',
             'image_name' => 'nullable|string|max:150',
-            'rcs_xml' => 'nullable|string',
             'confirm_password' => 'required|string|max:128',
         ], [
             'confirm_password.required' => 'Debes ingresar tu contraseña para autorizar el envío del aviso.',
@@ -278,7 +272,6 @@ class CallCenterBroadcastController extends Controller
         $category = $validated['category'] ?? 'aviso';
         $ctaLabel = trim((string) ($validated['cta_label'] ?? '')) ?: 'Contactar con Agente de Ventas';
         $targetAll = (bool) ($validated['target_all'] ?? false);
-        $sendSipCopy = (bool) ($validated['send_sip_copy'] ?? false);
 
         if (empty($rawExtensions)) {
             return response()->json([
@@ -288,7 +281,30 @@ class CallCenterBroadcastController extends Controller
         }
 
         $hasBroadcastAppCols = Schema::hasColumn('call_center_broadcasts', 'category');
+        $hasAudienceCol = Schema::hasColumn('call_center_broadcasts', 'target_audience');
         $hasRecipientAppCols = Schema::hasColumn('call_center_recipients', 'delivery_channel');
+        $hasUserTypeCol = Schema::hasTable('app_devices') && Schema::hasColumn('app_devices', 'user_type');
+
+        $devicesByExt = Schema::hasTable('app_devices')
+            ? AppDevice::whereIn('extension', $rawExtensions)->get()->keyBy('extension')
+            : collect();
+
+        // Determinar audiencia real (passenger / corporate / mixed)
+        $hasPassengers = false;
+        $hasCorporates = false;
+        foreach ($rawExtensions as $extKey) {
+            /** @var AppDevice|null $dev */
+            $dev = $devicesByExt->get($extKey);
+            $type = AppDevice::inferUserType($extKey, $dev?->email, $hasUserTypeCol ? ($dev?->user_type ?: null) : null);
+            if ($type === 'corporate') {
+                $hasCorporates = true;
+            } else {
+                $hasPassengers = true;
+            }
+        }
+        $resolvedAudience = ($hasPassengers && $hasCorporates)
+            ? 'mixed'
+            : ($hasCorporates ? 'corporate' : 'passenger');
 
         DB::beginTransaction();
         try {
@@ -297,7 +313,7 @@ class CallCenterBroadcastController extends Controller
                 $finalImageUrl = asset('storage/'.ltrim($validated['image_path'], '/'));
             }
 
-            // 1. Crear el registro maestro del aviso en el hosting
+            // 1. Crear el registro maestro del aviso en el hosting (100% canal App, nunca SIP MESSAGE)
             $broadcastPayload = [
                 'user_id' => $authUser->id,
                 'title' => $validated['title'],
@@ -314,49 +330,23 @@ class CallCenterBroadcastController extends Controller
             if ($hasBroadcastAppCols) {
                 $broadcastPayload['category'] = $category;
                 $broadcastPayload['cta_label'] = $ctaLabel;
-                $broadcastPayload['delivery_mode'] = $sendSipCopy ? 'app_sip' : 'app';
+                $broadcastPayload['delivery_mode'] = 'app';
                 $broadcastPayload['target_all'] = $targetAll;
+            }
+            if ($hasAudienceCol) {
+                $broadcastPayload['target_audience'] = $resolvedAudience;
             }
 
             $broadcast = CallCenterBroadcast::create($broadcastPayload);
 
-            // 2. Opcional: copia adicional por Issabel SIP solo si fue marcada explícitamente
-            $sipDetails = [];
-            if ($sendSipCopy) {
-                try {
-                    $mediaMeta = [
-                        'size' => $validated['image_size'] ?? null,
-                        'mime' => $validated['image_mime'] ?? null,
-                        'name' => $validated['image_name'] ?? null,
-                        'rcs_xml' => $validated['rcs_xml'] ?? null,
-                    ];
-                    $bulkResult = $amiService->sendBulk(
-                        $rawExtensions,
-                        $validated['message'],
-                        $finalImageUrl,
-                        $sourceExt,
-                        $mediaMeta
-                    );
-                    $sipDetails = $bulkResult['details'] ?? [];
-                } catch (\Throwable $e) {
-                    Log::warning('CallCenterBroadcast: Copia SIP opcional falló, continúa publicación en hosting', [
-                        'error' => $e->getMessage(),
-                    ]);
-                }
-            }
-
             $now = now();
             $recipientsData = [];
             $providedNames = is_array($validated['extension_names'] ?? null) ? $validated['extension_names'] : [];
-            $devicesByExt = Schema::hasTable('app_devices')
-                ? AppDevice::whereIn('extension', $rawExtensions)->get()->keyBy('extension')
-                : collect();
             $fcmReady = $fcmService->isConfigured();
 
             $sentCount = 0;
             $pushSentCount = 0;
             $inboxOnlyCount = 0;
-            $sipSentCount = 0;
 
             foreach ($rawExtensions as $extKey) {
                 $resolvedUserName = trim((string) ($providedNames[$extKey] ?? ''));
@@ -366,7 +356,7 @@ class CallCenterBroadcastController extends Controller
                 $pushOk = false;
                 $pushNote = '';
 
-                // 3. Despacho Push Móvil FCM v1 directo desde el hosting
+                // 2. Despacho Push Móvil FCM v1 directo desde el hosting
                 if ($device && ! empty($device->fcm_token)) {
                     if ($fcmReady) {
                         $pushRes = $fcmService->sendToToken(
@@ -398,26 +388,15 @@ class CallCenterBroadcastController extends Controller
                     }
                 }
 
-                $sipOk = $sendSipCopy && ! empty($sipDetails[$extKey]['success']);
-                if ($sipOk) {
-                    $sipSentCount++;
-                }
-
-                // El aviso SIEMPRE queda publicado y disponible en la bandeja "Avisos" del hosting
+                // El aviso SIEMPRE queda publicado y disponible en la bandeja "Avisos/Anuncios" del hosting
                 $sentCount++;
                 if (! $pushOk) {
                     $inboxOnlyCount++;
                 }
 
-                if ($pushOk && $sipOk) {
-                    $channelUsed = 'push_sip';
-                    $responseMessage = 'Publicado en Avisos App + Push FCM + copia SIP entregada';
-                } elseif ($pushOk) {
+                if ($pushOk) {
                     $channelUsed = 'push';
                     $responseMessage = 'Publicado en Avisos App + notificación Push FCM enviada';
-                } elseif ($sipOk) {
-                    $channelUsed = 'sip';
-                    $responseMessage = 'Publicado en Avisos App + copia SIP entregada';
                 } else {
                     $channelUsed = 'app_inbox';
                     $responseMessage = 'Publicado en bandeja Avisos de la App (visible al abrir la app)'.$pushNote;
@@ -455,9 +434,6 @@ class CallCenterBroadcastController extends Controller
             if ($pushSentCount > 0) {
                 $parts[] = "{$pushSentCount} con alerta Push FCM";
             }
-            if ($sipSentCount > 0) {
-                $parts[] = "{$sipSentCount} copia SIP";
-            }
 
             return response()->json([
                 'success' => true,
@@ -466,7 +442,7 @@ class CallCenterBroadcastController extends Controller
                     'total' => $sentCount,
                     'push_sent' => $pushSentCount,
                     'inbox_only' => $inboxOnlyCount,
-                    'sip_sent' => $sipSentCount,
+                    'target_audience' => $resolvedAudience,
                 ],
                 'broadcast' => $broadcast->fresh(['recipients']),
             ], 201);

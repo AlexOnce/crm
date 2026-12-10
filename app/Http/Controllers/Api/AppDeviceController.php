@@ -7,6 +7,7 @@ use App\Models\AppDevice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class AppDeviceController extends Controller
 {
@@ -25,6 +26,7 @@ class AppDeviceController extends Controller
 
         $validated = $request->validate([
             'extension' => ['required', 'string', 'max:30', 'regex:/^[0-9A-Za-z._-]+$/'],
+            'user_type' => 'nullable|string|in:passenger,corporate',
             'ci' => ['nullable', 'string', 'max:30', 'regex:/^[0-9A-Za-z\-\s]{4,25}$/'],
             'display_name' => 'nullable|string|max:150',
             'phone' => 'nullable|string|max:30',
@@ -65,12 +67,21 @@ class AppDeviceController extends Controller
             $device->device_model = trim($validated['device_model']);
         }
 
+        if (Schema::hasColumn('app_devices', 'user_type')) {
+            $device->user_type = AppDevice::inferUserType(
+                $extension,
+                $device->email,
+                $validated['user_type'] ?? ($device->exists ? $device->user_type : null)
+            );
+        }
+
         $device->is_active = true;
         $device->last_seen_at = now();
         $device->save();
 
         Log::info('AppDevice: Dispositivo sincronizado', [
             'extension' => $device->extension,
+            'user_type' => $device->user_type ?? AppDevice::inferUserType($device->extension, $device->email),
             'has_ci' => ! empty($device->ci),
             'has_fcm' => ! empty($device->fcm_token),
             'platform' => $device->platform,
@@ -81,6 +92,7 @@ class AppDeviceController extends Controller
             'message' => 'Dispositivo sincronizado correctamente.',
             'device' => [
                 'extension' => $device->extension,
+                'user_type' => $device->user_type ?? AppDevice::inferUserType($device->extension, $device->email),
                 'ci' => $device->ci,
                 'display_name' => $device->display_name,
                 'has_push' => ! empty($device->fcm_token),
@@ -142,6 +154,7 @@ class AppDeviceController extends Controller
 
         $validated = $request->validate([
             'ci' => ['nullable', 'string', 'max:30'],
+            'user_type' => 'nullable|string|in:passenger,corporate',
             'display_name' => 'nullable|string|max:150',
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|email|max:150',
@@ -165,6 +178,14 @@ class AppDeviceController extends Controller
             $device->email = $validated['email'] ? strtolower(trim((string) $validated['email'])) : null;
         }
 
+        if (Schema::hasColumn('app_devices', 'user_type')) {
+            $device->user_type = AppDevice::inferUserType(
+                $extension,
+                $device->email,
+                $validated['user_type'] ?? ($device->exists ? $device->user_type : null)
+            );
+        }
+
         $device->is_active = true;
         $device->save();
 
@@ -173,6 +194,7 @@ class AppDeviceController extends Controller
             'message' => "Datos del usuario (Ext {$extension}) actualizados correctamente.",
             'device' => [
                 'extension' => $device->extension,
+                'user_type' => $device->user_type ?? AppDevice::inferUserType($device->extension, $device->email),
                 'ci' => $device->ci,
                 'display_name' => $device->display_name,
                 'phone' => $device->phone,

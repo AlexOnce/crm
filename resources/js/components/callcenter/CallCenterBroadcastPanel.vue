@@ -75,8 +75,10 @@
       <!-- Métricas rápidas de usuarios -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Total Usuarios</span>
-          <span class="text-2xl font-bold text-slate-800 dark:text-white mt-1 block">{{ extensions.length }}</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Pasajeros / Corporativos</span>
+          <span class="text-2xl font-bold text-slate-800 dark:text-white mt-1 block">
+            {{ passengerCount }} <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">/ {{ corporateCount }} corp.</span>
+          </span>
         </div>
         <div class="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
           <span class="text-xs text-slate-500 dark:text-slate-400 font-medium block">Con Push FCM / Online</span>
@@ -171,30 +173,18 @@
             ></textarea>
           </div>
 
-          <!-- Botón de acción y opciones de entrega -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Botón de contacto al final del aviso
-              </label>
-              <input
-                v-model="form.cta_label"
-                type="text"
-                maxlength="80"
-                placeholder="Contactar con Agente de Ventas"
-                class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-              />
-            </div>
-            <div class="flex items-end pb-1">
-              <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                <input
-                  v-model="form.send_sip_copy"
-                  type="checkbox"
-                  class="rounded text-purple-600 focus:ring-purple-500 border-slate-300 dark:border-slate-600 w-3.5 h-3.5"
-                />
-                <span>Enviar copia adicional por SIP (softphones PC)</span>
-              </label>
-            </div>
+          <!-- Botón de acción al final del aviso -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Botón de contacto al final del aviso
+            </label>
+            <input
+              v-model="form.cta_label"
+              type="text"
+              maxlength="80"
+              placeholder="Contactar con Agente de Ventas"
+              class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
           </div>
 
           <!-- Adjuntar Imagen -->
@@ -245,7 +235,7 @@
             </div>
           </div>
 
-          <!-- Selector de Usuarios SIP -->
+          <!-- Selector de Destinatarios Clasificados (Pasajeros vs Corporativos) -->
           <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
@@ -253,7 +243,7 @@
                   Usuarios Destino <span class="text-rose-500">*</span>
                 </label>
                 <span class="text-xs text-slate-500">
-                  {{ selectedExtensions.length }} seleccionados de {{ extensions.length }} disponibles
+                  {{ selectedExtensions.length }} seleccionados • Mostrando {{ filteredExtensions.length }} en vista actual
                 </span>
               </div>
 
@@ -264,21 +254,14 @@
                   @click="selectAllExtensions"
                   class="px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium"
                 >
-                  Todos
+                  Seleccionar visibles ({{ filteredExtensions.length }})
                 </button>
                 <button
                   type="button"
                   @click="selectPushExtensions"
                   class="px-2 py-1 text-xs rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 text-sky-700 dark:text-sky-300 font-medium"
                 >
-                  Con Push ({{ pushReadyCount }})
-                </button>
-                <button
-                  type="button"
-                  @click="selectOnlineExtensions"
-                  class="px-2 py-1 text-xs rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 font-medium"
-                >
-                  Online SIP ({{ onlineExtensionsCount }})
+                  Con Push
                 </button>
                 <button
                   type="button"
@@ -288,6 +271,40 @@
                   Limpiar
                 </button>
               </div>
+            </div>
+
+            <!-- Pestañas de Clasificación: Pasajeros (2000-8999) vs Corporativos (1000-1999) -->
+            <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                @click="setAudienceFilter('passenger')"
+                :class="audienceFilter === 'passenger'
+                  ? 'bg-purple-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'"
+                class="flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                Pasajeros ({{ passengerCount }})
+              </button>
+              <button
+                type="button"
+                @click="setAudienceFilter('corporate')"
+                :class="audienceFilter === 'corporate'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'"
+                class="flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                Corporativos ({{ corporateCount }})
+              </button>
+              <button
+                type="button"
+                @click="setAudienceFilter('all')"
+                :class="audienceFilter === 'all'
+                  ? 'bg-slate-700 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'"
+                class="py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                Todos ({{ extensions.length }})
+              </button>
             </div>
 
             <!-- Filtro desde PDF (mismo formato que Avisos SMS) por N° de Carnet (CI) -->
@@ -415,14 +432,13 @@
                       Ext {{ ext.extension }}
                     </span>
                     <span
-                      v-if="ext.email"
-                      :class="isCorporateEmail(ext.email)
+                      :class="isCorporateUser(ext)
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
                         : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'"
                       class="px-1.5 py-0.2 rounded font-sans font-bold"
-                      :title="ext.email"
+                      :title="ext.email || (isCorporateUser(ext) ? 'Personal Corporativo' : 'Pasajero')"
                     >
-                      {{ isCorporateEmail(ext.email) ? 'Corporativo' : 'Comercial' }}
+                      {{ isCorporateUser(ext) ? 'Corporativo' : 'Pasajero' }}
                     </span>
                     <span
                       v-if="ext.has_push"
@@ -574,13 +590,24 @@
                 {{ formatDate(b.created_at) }}
               </td>
               <td class="py-3 px-4">
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="font-bold text-slate-800 dark:text-white">{{ b.title }}</span>
                   <span
                     v-if="b.category"
                     class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300"
                   >
                     {{ categoryLabel(b.category) }}
+                  </span>
+                  <span
+                    v-if="b.target_audience"
+                    :class="b.target_audience === 'corporate'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                      : (b.target_audience === 'mixed'
+                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                        : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300')"
+                    class="px-1.5 py-0.2 rounded text-[10px] font-semibold"
+                  >
+                    {{ audienceLabel(b.target_audience) }}
                   </span>
                 </div>
                 <span class="text-[11px] text-slate-400">
@@ -799,6 +826,7 @@ const extensions = ref([]);
 const loadingExtensions = ref(false);
 const selectedExtensions = ref([]);
 const extensionSearch = ref('');
+const audienceFilter = ref('passenger'); // 'passenger' | 'corporate' | 'all'
 const loadingPdfFilter = ref(false);
 const pdfFilterState = ref(null);
 
@@ -807,7 +835,6 @@ const form = ref({
   title: '',
   category: 'aviso',
   cta_label: 'Contactar con Agente de Ventas',
-  send_sip_copy: false,
   source_extension: '1',
   message: '',
   image_url: '',
@@ -816,7 +843,6 @@ const form = ref({
   image_mime: '',
   image_name: '',
   local_preview: '',
-  rcs_xml: '',
 });
 
 function categoryLabel(cat) {
@@ -827,6 +853,15 @@ function categoryLabel(cat) {
     vuelo: 'Vuelo',
   };
   return map[cat] || 'Aviso';
+}
+
+function audienceLabel(aud) {
+  const map = {
+    passenger: 'Pasajeros',
+    corporate: 'Corporativos',
+    mixed: 'Mixto',
+  };
+  return map[aud] || 'Pasajeros';
 }
 
 const imagePreviewUrl = computed(() => {
@@ -899,10 +934,44 @@ function isCorporateEmail(email) {
   return /^[a-z0-9._%+-]+@tamep(\.[a-z0-9.-]+)?$/i.test(String(email || '').trim());
 }
 
+function isCorporateUser(ext) {
+  if (!ext) return false;
+  if (ext.user_type === 'corporate') return true;
+  if (ext.user_type === 'passenger') return false;
+  const num = Number(ext.extension);
+  if (Number.isInteger(num) && num >= 1000 && num <= 1999) return true;
+  return isCorporateEmail(ext.email);
+}
+
+const passengerCount = computed(() => {
+  return extensions.value.filter(e => !isCorporateUser(e)).length;
+});
+
+const corporateCount = computed(() => {
+  return extensions.value.filter(e => isCorporateUser(e)).length;
+});
+
+function setAudienceFilter(tab) {
+  audienceFilter.value = tab;
+  if (tab === 'passenger') {
+    const allowed = new Set(extensions.value.filter(e => !isCorporateUser(e)).map(e => e.extension));
+    selectedExtensions.value = selectedExtensions.value.filter(ext => allowed.has(ext));
+  } else if (tab === 'corporate') {
+    const allowed = new Set(extensions.value.filter(e => isCorporateUser(e)).map(e => e.extension));
+    selectedExtensions.value = selectedExtensions.value.filter(ext => allowed.has(ext));
+  }
+}
+
 const filteredExtensions = computed(() => {
   const q = extensionSearch.value.trim().toLowerCase();
   const qNorm = normalizeCi(q);
   let list = extensions.value;
+
+  if (audienceFilter.value === 'passenger') {
+    list = list.filter(e => !isCorporateUser(e));
+  } else if (audienceFilter.value === 'corporate') {
+    list = list.filter(e => isCorporateUser(e));
+  }
 
   if (pdfFilterState.value?.matchedExtensionsSet) {
     list = list.filter(e => pdfFilterState.value.matchedExtensionsSet.has(e.extension));
@@ -1015,42 +1084,61 @@ async function handlePdfCiFilterUpload(event) {
 
 function clearPdfCiFilter() {
   pdfFilterState.value = null;
-  selectOnlineExtensions();
+  selectAllExtensions();
 }
 
 async function editUserCi(ext) {
+  const currentType = isCorporateUser(ext) ? 'corporate' : 'passenger';
   const result = await Swal.fire({
-    title: 'Vincular Carnet (CI)',
-    html: `<p class="text-xs text-slate-600 mb-2">Usuario: <strong>${ext.name || 'Ext ' + ext.extension}</strong> (Ext ${ext.extension})</p>`,
-    input: 'text',
-    inputValue: ext.ci || '',
-    inputPlaceholder: 'Ej: 6789123 o 6789123-1A',
+    title: 'Editar CI y Clasificación',
+    html: `
+      <div class="text-left space-y-3">
+        <p class="text-xs text-slate-600">Usuario: <strong>${ext.name || 'Ext ' + ext.extension}</strong> (Ext ${ext.extension})</p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">N° de Carnet (CI)</label>
+          <input id="swal-user-ci" type="text" value="${ext.ci || ''}" placeholder="Ej: 6789123 o 6789123-1A" class="swal2-input !m-0 !w-full !text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tipo de usuario</label>
+          <select id="swal-user-type" class="swal2-select !m-0 !w-full !text-sm">
+            <option value="passenger" ${currentType === 'passenger' ? 'selected' : ''}>Pasajero (Comercial)</option>
+            <option value="corporate" ${currentType === 'corporate' ? 'selected' : ''}>Personal Corporativo</option>
+          </select>
+        </div>
+      </div>
+    `,
     showCancelButton: true,
     confirmButtonColor: '#7c3aed',
     cancelButtonColor: '#64748b',
-    confirmButtonText: 'Guardar CI',
+    confirmButtonText: 'Guardar cambios',
     cancelButtonText: 'Cancelar',
+    preConfirm: () => ({
+      ci: (document.getElementById('swal-user-ci')?.value || '').trim(),
+      user_type: document.getElementById('swal-user-type')?.value || currentType,
+    }),
   });
 
-  if (!result.isConfirmed) return;
+  if (!result.isConfirmed || !result.value) return;
 
   try {
     const res = await api.put(`/admin/callcenter/devices/${encodeURIComponent(ext.extension)}`, {
-      ci: (result.value || '').trim(),
+      ci: result.value.ci,
+      user_type: result.value.user_type,
       display_name: ext.name || null,
     });
     if (res.data?.success) {
       ext.ci = res.data.device?.ci || '';
+      ext.user_type = res.data.device?.user_type || result.value.user_type;
       Swal.fire({
         icon: 'success',
-        title: 'CI actualizado',
-        text: ext.ci ? `Carnet ${ext.ci} vinculado a ${ext.name}.` : `Se quitó el CI de ${ext.name}.`,
+        title: 'Usuario actualizado',
+        text: `${ext.name || 'Ext ' + ext.extension} clasificado como ${ext.user_type === 'corporate' ? 'Corporativo' : 'Pasajero'}${ext.ci ? ` (CI: ${ext.ci})` : ''}.`,
         timer: 1800,
         showConfirmButton: false,
       });
     }
   } catch (err) {
-    Swal.fire('Error', err.response?.data?.message || 'No se pudo guardar el CI.', 'error');
+    Swal.fire('Error', err.response?.data?.message || 'No se pudo actualizar el usuario.', 'error');
   }
 }
 
@@ -1196,11 +1284,12 @@ async function fetchExtensions() {
     if (res.data?.success) {
       extensions.value = res.data.extensions || [];
       console.log(`%c[CALL CENTER EXTENSIONES] ${extensions.value.length} extensiones cargadas (${onlineExtensionsCount.value} online)`, 'color:#059669;font-weight:bold;');
-      // Si no hay destinatarios seleccionados, preseleccionar usuarios con Push o todos los disponibles
+      // Preseleccionar únicamente los usuarios visibles de la pestaña activa (Pasajeros por defecto)
       if (selectedExtensions.value.length === 0) {
-        if (pushReadyCount.value > 0) {
-          selectPushExtensions();
-        } else if (extensions.value.length > 0) {
+        const visibleWithPush = filteredExtensions.value.filter(e => e.has_push);
+        if (visibleWithPush.length > 0) {
+          selectedExtensions.value = visibleWithPush.map(e => e.extension);
+        } else if (filteredExtensions.value.length > 0) {
           selectAllExtensions();
         }
       }
@@ -1292,7 +1381,7 @@ async function submitBroadcast() {
 
   const result = await Swal.fire({
     title: 'Confirmar identidad para publicar',
-    text: `Se publicará el aviso a ${selectedExtensions.value.length} usuario(s) en la pestaña Avisos de la App Móvil${form.value.send_sip_copy ? ' (con copia adicional por SIP)' : ''}. Ingresa tu contraseña para autorizar el envío.`,
+    text: `Se publicará el aviso a ${selectedExtensions.value.length} usuario(s) en la pestaña Avisos/Anuncios de la App Móvil. Ingresa tu contraseña para autorizar el envío.`,
     icon: 'question',
     input: 'password',
     inputPlaceholder: 'Ingresa tu contraseña actual',
@@ -1330,7 +1419,6 @@ async function submitBroadcast() {
       title: form.value.title.trim(),
       category: form.value.category || 'aviso',
       cta_label: (form.value.cta_label || 'Contactar con Agente de Ventas').trim(),
-      send_sip_copy: !!form.value.send_sip_copy,
       message: form.value.message.trim(),
       extensions: selectedExtensions.value,
       extension_names: extensionNamesMap,
@@ -1340,7 +1428,6 @@ async function submitBroadcast() {
       image_size: form.value.image_size || null,
       image_mime: form.value.image_mime || null,
       image_name: form.value.image_name || null,
-      rcs_xml: form.value.rcs_xml || null,
       confirm_password: result.value,
     });
 

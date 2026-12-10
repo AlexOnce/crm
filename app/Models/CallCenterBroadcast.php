@@ -15,6 +15,7 @@ class CallCenterBroadcast extends Model
         'user_id',
         'title',
         'category',
+        'target_audience',
         'source_extension',
         'message',
         'image_path',

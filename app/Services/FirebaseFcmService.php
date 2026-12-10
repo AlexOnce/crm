@@ -115,9 +115,9 @@ class FirebaseFcmService
         }
 
         $androidNotification = [
-            'channel_id' => 'tamep_broadcasts',
-            'sound' => 'default',
-            'default_sound' => true,
+            'channel_id' => 'tamep_broadcasts_v2',
+            'sound' => 'message_notification',
+            'default_sound' => false,
             'default_vibrate_timings' => true,
             'notification_priority' => 'PRIORITY_HIGH',
         ];
