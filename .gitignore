@@ -31,3 +31,5 @@ Thumbs.db
 /scratch/
 *.sql
 !database/*.sql
+/storage/app/firebase/service-account.json
+/storage/app/firebase/*.json
