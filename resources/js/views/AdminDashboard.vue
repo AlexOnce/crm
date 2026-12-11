@@ -4100,7 +4100,7 @@ const tabs = computed(() => {
       badge: ticketCounts.value.nuevo > 0 ? ticketCounts.value.nuevo : undefined,
     },
     { id: 'broadcasts', label: 'Avisos SMS', icon: Radio },
-    { id: 'callcenter', label: 'Avisos Call Center', icon: Headphones },
+    { id: 'callcenter', label: 'Avisos App', icon: Headphones },
     { id: 'email_notifications', label: 'Avisos Correo', icon: Mail },
     { id: 'agents', label: 'Agentes', icon: Users },
     { id: 'monitor', label: 'Monitoreo', icon: MessageSquare },
