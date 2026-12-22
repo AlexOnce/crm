@@ -63,6 +63,9 @@ Route::prefix('app')->group(function () {
     Route::get('/notices', [AppMobileController::class, 'notices'])->middleware('throttle:60,1');
     Route::post('/notices/{broadcast}/read', [AppMobileController::class, 'markNoticeRead'])->middleware('throttle:60,1');
 
+    // Itinerario oficial actualizado desde el CRM+
+    Route::get('/itinerary', [AppMobileController::class, 'itinerary'])->middleware('throttle:60,1');
+
     // Chat "Venta de Pasajes" conectado a Agentes CRM (incluye salto directo desde un Aviso)
     Route::post('/chat/init', [AppMobileController::class, 'initChat'])->middleware('throttle:30,1');
     Route::post('/chat/start-from-notice', [AppMobileController::class, 'startChatFromNotice'])->middleware('throttle:30,1');

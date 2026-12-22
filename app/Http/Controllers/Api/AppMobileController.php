@@ -10,6 +10,7 @@ use App\Models\CallCenterBroadcast;
 use App\Models\CallCenterRecipient;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
+use App\Models\Setting;
 use App\Services\BroadcastHelper;
 use App\Services\WebChatBotService;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,50 @@ class AppMobileController extends Controller
     public function __construct(
         protected WebChatBotService $engine
     ) {}
+
+    /**
+     * Devuelve el itinerario oficial de vuelos actualizado desde el panel CRM+.
+     */
+    public function itinerary(Request $request): JsonResponse
+    {
+        if (! $this->verifyAppSyncKey($request)) {
+            return response()->json(['success' => false, 'message' => 'Clave de aplicación inválida.'], 401);
+        }
+
+        $itinerary = Setting::get('itinerary', []);
+        $defaultWebUrl = config('services.airline.itinerario_web_url', 'https://tamep.bo/itinerarios');
+        $defaultImageUrl = config('services.airline.itinerario_image_url', '');
+
+        $effectiveImageUrl = $itinerary['image_url'] ?? null;
+        $hasImage = false;
+
+        if (! empty($itinerary['local_path']) && file_exists($itinerary['local_path'])) {
+            $hasImage = true;
+        } elseif (file_exists(public_path('images/itinerario.jpg'))) {
+            $effectiveImageUrl = $effectiveImageUrl ?: url('images/itinerario.jpg');
+            $hasImage = true;
+        } elseif (file_exists(public_path('images/itinerario.png'))) {
+            $effectiveImageUrl = $effectiveImageUrl ?: url('images/itinerario.png');
+            $hasImage = true;
+        } elseif (file_exists(public_path('images/itinerario.webp'))) {
+            $effectiveImageUrl = $effectiveImageUrl ?: url('images/itinerario.webp');
+            $hasImage = true;
+        } elseif (! empty($defaultImageUrl)) {
+            $effectiveImageUrl = $effectiveImageUrl ?: $defaultImageUrl;
+            $hasImage = true;
+        }
+
+        return response()->json([
+            'success' => true,
+            'itinerary' => [
+                'image_url' => $effectiveImageUrl,
+                'web_url' => $itinerary['web_url'] ?? $defaultWebUrl,
+                'caption' => trim((string) ($itinerary['caption'] ?? '')),
+                'updated_at' => $itinerary['updated_at'] ?? null,
+                'has_image' => $hasImage || ! empty($effectiveImageUrl),
+            ],
+        ]);
+    }
 
     /**
      * Lista los avisos, promociones y alertas del usuario desde el hosting (bandeja Avisos).
